@@ -38,6 +38,7 @@ export interface PartnerApiKeyRecord {
   companyId: string;
   partnerName: string;
   partnerWebsiteUrl: string;
+  partnerEmail?: string | null;
   environment: "production";
   keyPrefix: string;
   keyHash: string;

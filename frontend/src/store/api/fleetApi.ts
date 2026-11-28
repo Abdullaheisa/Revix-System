@@ -397,6 +397,7 @@ export interface RentalContractDto {
   vehiclePlate?: string;
   vehicleName?: string;
   customerName?: string;
+  customerCode?: string;
   customerPhone?: string;
   branchName?: string;
   createdByUserId?: string | null;
@@ -1977,6 +1978,7 @@ export interface ReservationDto {
   createdByUserName?: string | null;
   cancelledByUserName?: string | null;
   customerName?: string;
+  customerCode?: string;
   customerPhone?: string;
   variantTitle?: string;
   variantCategory?: string | null;

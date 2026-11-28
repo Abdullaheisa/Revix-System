@@ -3610,6 +3610,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
       vehicleDailyKmLimit: r.vehicle_daily_km_limit != null ? Number(r.vehicle_daily_km_limit) : null,
       vehicleExtraKmRate: r.vehicle_extra_km_rate != null ? Number(r.vehicle_extra_km_rate) : null,
       customerName: (r.customer_name as string | undefined) ?? undefined,
+      customerCode: (r.customer_code as string | undefined) ?? undefined,
       customerPhone: (r.customer_phone as string | undefined) ?? undefined,
       customerSecondaryPhone: (r.customer_secondary_phone as string | null) ?? null,
       customerNationality: (r.customer_nationality as string | null) ?? null,
@@ -3646,6 +3647,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
               COALESCE(NULLIF(fv.daily_km_limit, 0), vv.daily_km_limit, 0) AS vehicle_daily_km_limit,
               COALESCE(NULLIF(fv.extra_km_rate, 0), vv.extra_km_rate, 0) AS vehicle_extra_km_rate,
               cu.full_name AS customer_name,
+              cu.customer_code AS customer_code,
               cu.phone AS customer_phone,
               cu.secondary_phone AS customer_secondary_phone,
               cu.nationality AS customer_nationality,
@@ -5132,6 +5134,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
       companyId: String(r.company_id),
       partnerName: String(r.partner_name),
       partnerWebsiteUrl: String(r.partner_website_url),
+      partnerEmail: (r.partner_email as string | null) ?? null,
       environment: "production",
       keyPrefix: String(r.key_prefix),
       keyHash: String(r.key_hash),
@@ -5198,6 +5201,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
     companyId: string;
     partnerName: string;
     partnerWebsiteUrl: string;
+    partnerEmail?: string | null;
     keyPrefix: string;
     keyHash: string;
     scopes?: string[];
@@ -5205,13 +5209,14 @@ export class PostgresAuthDataStore implements AuthDataStore {
   }): Promise<PartnerApiKeyRecord> {
     const res = await this.pool.query(
       `INSERT INTO partner_api_keys
-        (company_id, partner_name, partner_website_url, environment, key_prefix, key_hash, scopes, created_by_user_id)
-       VALUES ($1, $2, $3, 'production', $4, $5, $6, $7)
+        (company_id, partner_name, partner_website_url, partner_email, environment, key_prefix, key_hash, scopes, created_by_user_id)
+       VALUES ($1, $2, $3, $4, 'production', $5, $6, $7, $8)
        RETURNING *`,
       [
         input.companyId,
         input.partnerName.trim(),
         input.partnerWebsiteUrl.trim(),
+        input.partnerEmail?.trim() || null,
         input.keyPrefix,
         input.keyHash,
         input.scopes ?? ["read", "book", "cancel"],

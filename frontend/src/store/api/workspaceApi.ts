@@ -124,6 +124,7 @@ export interface PartnerApiKeyDto {
   companyId: string;
   partnerName: string;
   partnerWebsiteUrl: string;
+  partnerEmail?: string | null;
   environment: "production";
   keyPrefix: string;
   scopes: string[];
@@ -208,7 +209,7 @@ export const workspaceApi = baseApi.injectEndpoints({
 
     createPartnerApiKey: builder.mutation<
       { ok: true; data: { key: PartnerApiKeyDto; rawApiKey: string } },
-      { partnerName: string; partnerWebsiteUrl: string }
+      { partnerName: string; partnerWebsiteUrl: string; partnerEmail?: string | null }
     >({
       query: (body) => ({
         url: "/workspace/integrations/keys",

@@ -2856,6 +2856,7 @@ export class InMemoryAuthDataStore implements AuthDataStore {
     companyId: string;
     partnerName: string;
     partnerWebsiteUrl: string;
+    partnerEmail?: string | null;
     keyPrefix: string;
     keyHash: string;
     scopes?: string[];
@@ -2866,6 +2867,7 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       companyId: input.companyId,
       partnerName: input.partnerName.trim(),
       partnerWebsiteUrl: input.partnerWebsiteUrl.trim(),
+      partnerEmail: input.partnerEmail?.trim() || null,
       environment: "production",
       keyPrefix: input.keyPrefix,
       keyHash: input.keyHash,

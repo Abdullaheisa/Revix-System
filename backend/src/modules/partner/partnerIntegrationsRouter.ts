@@ -78,6 +78,10 @@ export function createPartnerIntegrationsRouter(options: {
 
       const partnerName = String(req.body?.partnerName ?? "").trim();
       const partnerWebsiteUrl = String(req.body?.partnerWebsiteUrl ?? "").trim();
+      const partnerEmail =
+        typeof req.body?.partnerEmail === "string"
+          ? req.body.partnerEmail.trim() || null
+          : null;
       if (!partnerName || !partnerWebsiteUrl) {
         res.status(400).json({
           ok: false,
@@ -98,6 +102,7 @@ export function createPartnerIntegrationsRouter(options: {
           companyId: actor.company.id,
           partnerName,
           partnerWebsiteUrl,
+          partnerEmail,
           keyPrefix,
           keyHash,
           scopes: ["read", "book", "cancel"],

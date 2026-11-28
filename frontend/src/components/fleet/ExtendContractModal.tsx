@@ -349,7 +349,7 @@ export function ExtendContractForm({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+            <label className="mb-1.5 block text-[11px] font-semibold text-revix-dark">
               {isRtl ? "بداية التمديد" : "Start Date"}
             </label>
             <div className="flex h-10 items-center rounded-lg border border-revix-border bg-slate-50 px-3 font-mono text-xs font-semibold text-revix-dark" dir="ltr">
@@ -360,14 +360,17 @@ export function ExtendContractForm({
           {inputMode === "days" ? (
             <>
               <div className="sm:col-span-2">
-                <FormInput
+                <label className="mb-1.5 block text-[11px] font-semibold text-revix-dark">
+                  {isRtl ? "المدة بالأيام *" : "Days *"}
+                </label>
+                <input
                   type="number"
                   min={1}
                   max={3650}
                   required
-                  label={isRtl ? "المدة بالأيام *" : "Days *"}
+                  dir="ltr"
                   value={daysInput}
-                  className="!h-10 !text-xs font-mono font-bold"
+                  className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs font-bold text-revix-dark outline-none transition-colors focus:border-revix-primary focus:ring-2 focus:ring-revix-primary/15"
                   onChange={(e) => {
                     const d = Math.max(1, Number.parseInt(e.target.value || "1", 10) || 1);
                     setDaysInput(d);
@@ -376,7 +379,7 @@ export function ExtendContractForm({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                <label className="mb-1.5 block text-[11px] font-semibold text-revix-dark">
                   {isRtl ? "نهاية التمديد" : "End Date"}
                 </label>
                 <div className="flex h-10 items-center rounded-lg border border-emerald-900/15 bg-emerald-50/60 px-3 font-mono text-xs font-bold text-revix-primary" dir="ltr">
@@ -386,7 +389,7 @@ export function ExtendContractForm({
             </>
           ) : (
             <div className="sm:col-span-4">
-              <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+              <label className="mb-1.5 block text-[11px] font-semibold text-revix-dark">
                 {isRtl ? "نهاية التمديد *" : "New End Date *"}
               </label>
               <RevixDatePicker
@@ -413,13 +416,15 @@ export function ExtendContractForm({
           )}
 
           <div className="sm:col-span-4">
-            <FormInput
+            <label className="mb-1.5 block text-[11px] font-semibold text-revix-dark">
+              {isRtl ? "ملاحظات (اختياري)" : "Notes (Optional)"}
+            </label>
+            <input
               type="text"
-              label={isRtl ? "ملاحظات (اختياري)" : "Notes (Optional)"}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={isRtl ? "سبب التمديد..." : "Reason..."}
-              className="!h-10 !text-xs"
+              className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 text-xs text-revix-dark placeholder:text-revix-muted outline-none transition-colors focus:border-revix-primary focus:ring-2 focus:ring-revix-primary/15"
             />
           </div>
 

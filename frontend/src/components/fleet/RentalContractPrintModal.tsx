@@ -11,6 +11,7 @@ import { RevixIcon } from "@/components/ui/RevixIcons";
 import { SignaturePadModal } from "@/components/shared/SignaturePadModal";
 import { Alert } from "@/components/ui/Alert";
 import { getApiErrorMessage } from "@/lib/api/errors";
+import { printHtmlDocument } from "@/lib/print/printHtmlContainer";
 import {
   DEFAULT_CONTRACT_TERMS_AR,
   DEFAULT_CONTRACT_TERMS_EN,
@@ -86,7 +87,7 @@ function CompanyPrintFooter({ company }: { company: CompanyDto | null }) {
 
   return (
     <div
-      className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[10px] text-slate-600"
+      className="revix-print-footer mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t pt-1.5 text-[10px] text-slate-600"
       style={{ borderColor: accent }}
     >
       <div dir="ltr" className="font-mono font-semibold text-slate-800">
@@ -115,7 +116,7 @@ function SignatureBox({
   return (
     <div
       onClick={onClick}
-      className={`brand-box flex flex-col justify-between rounded-lg border bg-white p-2 min-h-[78px] ${
+      className={`brand-box flex flex-col justify-between rounded-lg border bg-white p-1.5 min-h-[66px] ${
         onClick ? "cursor-pointer hover:opacity-90 transition-opacity" : ""
       }`}
     >
@@ -152,7 +153,7 @@ function BilingualRow({
   mono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-12 items-center border-b border-dotted border-slate-300 py-1 text-[10.5px]">
+    <div className="grid grid-cols-12 items-center border-b border-dotted border-slate-300 py-[2.5px] text-[10px]">
       <div className="col-span-4 text-start font-medium text-slate-600">{labelEn} :</div>
       <div
         className={`col-span-4 text-center font-semibold text-slate-900 truncate ${
@@ -275,21 +276,6 @@ export function RentalContractPrintModal({
     const container = document.getElementById("revix-printable-contract");
     if (!container) return;
 
-    const iframe = document.createElement("iframe");
-    iframe.style.position = "fixed";
-    iframe.style.right = "0";
-    iframe.style.bottom = "0";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "0";
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) {
-      document.body.removeChild(iframe);
-      return;
-    }
-
     const contractLabel = isRtl ? "عقد إيجار" : "Rental Contract";
     const safeNumber = (contract?.contractNumber || "Contract")
       .replace(/[\\/:*?"<>|]+/g, "-")
@@ -300,79 +286,50 @@ export function RentalContractPrintModal({
     const pdfTitle = [contractLabel, safeNumber, safeCustomer]
       .filter(Boolean)
       .join(" - ");
-    const escapedPdfTitle = pdfTitle
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
 
-    const stylesHtml = Array.from(document.querySelectorAll("style, link[rel='stylesheet']"))
-      .map((el) => el.outerHTML)
-      .join("\n");
-
-    doc.open();
-    doc.write(`<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <base href="${window.location.origin}/" />
-  <title>${escapedPdfTitle}</title>
-  ${stylesHtml}
-  <style>
-    @page { size: A4 portrait; margin: 0; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background: #ffffff !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    .revix-print-root {
-      --brand: ${accent};
-      --brand-soft: color-mix(in srgb, ${accent} 10%, white);
-      --brand-border: color-mix(in srgb, ${accent} 35%, white);
-      padding: 0 !important;
-      margin: 0 !important;
-    }
-    .revix-print-page {
-      box-sizing: border-box !important;
-      break-after: page;
-      page-break-after: always;
-      border: none !important;
-      box-shadow: none !important;
-      margin: 0 auto !important;
-      padding: 8mm 10mm !important;
-      max-width: 100% !important;
-      width: 100% !important;
-    }
-    .revix-print-page:last-child {
-      break-after: auto;
-      page-break-after: auto;
-    }
-    .revix-clause-item, .revix-sig-row {
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-    .no-print { display: none !important; }
-  </style>
-</head>
-<body>
-  <div class="revix-print-root">${container.innerHTML}</div>
-</body>
-</html>`);
-    doc.close();
-
-    const prevDocumentTitle = document.title;
-    document.title = pdfTitle;
-
-    setTimeout(() => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-      setTimeout(() => {
-        document.title = prevDocumentTitle;
-        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-      }, 1500);
-    }, 350);
+    printHtmlDocument({
+      bodyHtml: `<div class="revix-print-root">${container.innerHTML}</div>`,
+      title: pdfTitle,
+      extraCss: `
+        .revix-print-root {
+          --brand: ${accent};
+          --brand-soft: color-mix(in srgb, ${accent} 10%, white);
+          --brand-border: color-mix(in srgb, ${accent} 35%, white);
+          padding: 0 !important;
+          margin: 0 !important;
+        }
+        .revix-print-page {
+          box-sizing: border-box !important;
+          display: flex !important;
+          flex-direction: column !important;
+          height: 296mm !important;
+          max-height: 296mm !important;
+          overflow: hidden !important;
+          break-after: page;
+          page-break-after: always;
+          break-inside: avoid;
+          page-break-inside: avoid;
+          border: none !important;
+          box-shadow: none !important;
+          margin: 0 auto !important;
+          padding: 4.5mm 8mm !important;
+          max-width: 100% !important;
+          width: 100% !important;
+        }
+        .revix-print-footer {
+          margin-top: auto !important;
+        }
+        .revix-print-page:last-child {
+          break-after: auto;
+          page-break-after: auto;
+        }
+        .revix-clause-item, .revix-sig-row {
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .no-print { display: none !important; }
+      `,
+    });
   }
 
   function handlePrintContract() {
@@ -462,7 +419,7 @@ export function RentalContractPrintModal({
           )}
 
           {/* ================= PAGE 1: CAR RENTAL CONTRACT ================= */}
-          <div className="revix-print-page mx-auto w-full max-w-[820px] rounded-xl border border-slate-300 bg-white p-6 shadow-sm space-y-3 text-slate-900">
+          <div className="revix-print-page mx-auto w-full max-w-[820px] rounded-xl border border-slate-300 bg-white p-5 shadow-sm space-y-2 text-slate-900">
             <CompanyPrintHeader company={company} />
 
             {/* Top Strip: Title + 5 Date/Rate Boxes */}
@@ -647,13 +604,14 @@ export function RentalContractPrintModal({
               </div>
 
               {/* Right Column: Lessee Details, Car Details, Declaration */}
-              <div className="col-span-7 space-y-2.5">
+              <div className="col-span-7 space-y-1.5">
                 <div className="brand-box rounded-lg border overflow-hidden">
                   <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
                     <span>Lessee Details</span>
                     <span>بيانات المستأجر</span>
                   </div>
                   <div className="px-3 py-1.5 space-y-0.5">
+                    <BilingualRow labelEn="Customer ID" labelAr="كود العميل" value={contract.customerCode} mono />
                     <BilingualRow labelEn="Lessee Name" labelAr="اسم المستأجر" value={contract.customerName} />
                     <BilingualRow labelEn="Nationality" labelAr="الجنسية" value={contract.customerNationality} />
                     <BilingualRow labelEn="License No." labelAr="رقم الرخصة" value={contract.customerDriverLicenseNo} mono />
@@ -673,6 +631,7 @@ export function RentalContractPrintModal({
                     <span>بيانات السيارة</span>
                   </div>
                   <div className="px-3 py-1.5 space-y-0.5">
+                    <BilingualRow labelEn="Asset ID" labelAr="رقم الأصل" value={contract.vehicleAssetCode} mono />
                     <BilingualRow labelEn="Plate Number" labelAr="رقم اللوحة" value={contract.vehiclePlate} mono />
                     <BilingualRow labelEn="Car Brand" labelAr="الماركة" value={contract.vehicleMake} />
                     <BilingualRow

@@ -193,7 +193,7 @@ export function RentalContractDetailPage({
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "contract" | "customer" | "vehicle" | "financials" | "extension" | "activity"
+    "contract" | "customer" | "vehicle" | "finance" | "financials" | "extension" | "activity"
   >("contract");
 
   const handleBack = () =>
@@ -263,6 +263,17 @@ export function RentalContractDetailPage({
               <span>
                 {contract.actualDays ?? contract.totalDays} {isRtl ? "أيام" : "day(s)"}
               </span>
+              {contract.vehicleAssetCode && (
+                <>
+                  <span>•</span>
+                  <span>
+                    Asset ID:{" "}
+                    <strong className="font-mono font-semibold text-slate-700" dir="ltr">
+                      {contract.vehicleAssetCode}
+                    </strong>
+                  </span>
+                </>
+              )}
               {contract.createdByUserName && (
                 <>
                   <span>•</span>
@@ -299,9 +310,12 @@ export function RentalContractDetailPage({
             label: isRtl ? "بيانات السيارة" : "Vehicle Details",
           },
           {
+            id: "finance" as const,
+            label: isRtl ? "المالية" : "Finance",
+          },
+          {
             id: "financials" as const,
-            label: isRtl ? "المبالغ المدفوعة" : "Paid Amount",
-            count: vouchers.length,
+            label: isRtl ? "المدفوعات" : "Payments",
           },
           {
             id: "extension" as const,
@@ -525,6 +539,14 @@ export function RentalContractDetailPage({
               columns={3}
               items={[
                 {
+                  label: isRtl ? "كود العميل" : "Customer ID",
+                  value: (
+                    <span className="font-mono font-bold text-revix-primary" dir="ltr">
+                      {contract.customerCode || "—"}
+                    </span>
+                  ),
+                },
+                {
                   label: isRtl ? "الاسم الكامل" : "Full Name",
                   value: (
                     <Link
@@ -699,6 +721,14 @@ export function RentalContractDetailPage({
               columns={3}
               items={[
                 {
+                  label: "Asset ID",
+                  value: (
+                    <span className="font-mono font-bold text-revix-primary" dir="ltr">
+                      {contract.vehicleAssetCode || "—"}
+                    </span>
+                  ),
+                },
+                {
                   label: isRtl ? "السيارة" : "Vehicle",
                   value: (
                     <Link
@@ -723,14 +753,6 @@ export function RentalContractDetailPage({
                   value: (
                     <span className="font-mono" dir="ltr">
                       {contract.vehiclePlate || "—"}
-                    </span>
-                  ),
-                },
-                {
-                  label: "Asset ID",
-                  value: (
-                    <span className="font-mono" dir="ltr">
-                      {contract.vehicleAssetCode || "—"}
                     </span>
                   ),
                 },
@@ -786,69 +808,78 @@ export function RentalContractDetailPage({
         </div>
       )}
 
+      {activeTab === "finance" && (
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
+          <SectionCard
+            title={isRtl ? "الملخص المالي للعقد" : "Contract Financial Summary"}
+          >
+            <DetailTileGrid
+              columns={3}
+              items={[
+                {
+                  label: isRtl ? "إجمالي العقد" : "Total Amount",
+                  value: (
+                    <span className="font-mono font-extrabold" dir="ltr">
+                      {Number(contract.totalAmount || 0).toLocaleString()} {currency}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "المدفوع" : "Paid Amount",
+                  value: (
+                    <span className="font-mono font-bold text-emerald-700" dir="ltr">
+                      {Number(contract.paidAmount || 0).toLocaleString()} {currency}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "المتبقي" : "Remaining",
+                  value: (
+                    <span className="font-mono font-bold text-amber-600" dir="ltr">
+                      {remaining.toLocaleString()} {currency}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "إيجار اليوم" : "Daily Rate",
+                  value: (
+                    <span className="font-mono font-bold" dir="ltr">
+                      {Number(contract.dailyRate || 0).toLocaleString()} {currency}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "الديبوزت" : "Deposit",
+                  value: (
+                    <span className="font-mono font-bold" dir="ltr">
+                      {Number(contract.depositAmount || 0).toLocaleString()} {currency}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "المجموع الفرعي" : "Subtotal",
+                  value: `${Number(contract.subtotal || 0).toLocaleString()} ${currency}`,
+                },
+                {
+                  label: isRtl ? "الخصم" : "Discount",
+                  value: `${Number(contract.discount || 0).toLocaleString()} ${currency}`,
+                },
+                {
+                  label: isRtl ? "رسوم التأمين" : "Insurance Fee",
+                  value: `${Number(contract.insuranceFee || 0).toLocaleString()} ${currency}`,
+                },
+                {
+                  label: isRtl ? "رسوم إضافية" : "Extra Charges",
+                  value: `${Number(contract.extraCharges || 0).toLocaleString()} ${currency}`,
+                },
+              ]}
+            />
+          </SectionCard>
+        </div>
+      )}
+
       {activeTab === "financials" && (
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
-          <DetailTileGrid
-            columns={4}
-            items={[
-              {
-                label: isRtl ? "إجمالي العقد" : "Total Amount",
-                value: (
-                  <span className="font-mono font-extrabold" dir="ltr">
-                    {Number(contract.totalAmount || 0).toLocaleString()} {currency}
-                  </span>
-                ),
-              },
-              {
-                label: isRtl ? "المدفوع" : "Paid Amount",
-                value: (
-                  <span className="font-mono font-bold text-emerald-700" dir="ltr">
-                    {Number(contract.paidAmount || 0).toLocaleString()} {currency}
-                  </span>
-                ),
-              },
-              {
-                label: isRtl ? "المتبقي" : "Remaining",
-                value: (
-                  <span className="font-mono font-bold text-amber-600" dir="ltr">
-                    {remaining.toLocaleString()} {currency}
-                  </span>
-                ),
-              },
-              {
-                label: isRtl ? "إيجار اليوم" : "Daily Rate",
-                value: (
-                  <span className="font-mono font-bold" dir="ltr">
-                    {Number(contract.dailyRate || 0).toLocaleString()} {currency}
-                  </span>
-                ),
-              },
-              {
-                label: isRtl ? "الديبوزت" : "Deposit",
-                value: (
-                  <span className="font-mono font-bold" dir="ltr">
-                    {Number(contract.depositAmount || 0).toLocaleString()} {currency}
-                  </span>
-                ),
-              },
-              {
-                label: isRtl ? "المجموع الفرعي" : "Subtotal",
-                value: `${Number(contract.subtotal || 0).toLocaleString()} ${currency}`,
-              },
-              {
-                label: isRtl ? "الخصم" : "Discount",
-                value: `${Number(contract.discount || 0).toLocaleString()} ${currency}`,
-              },
-              {
-                label: isRtl ? "رسوم التأمين" : "Insurance Fee",
-                value: `${Number(contract.insuranceFee || 0).toLocaleString()} ${currency}`,
-              },
-              {
-                label: isRtl ? "رسوم إضافية" : "Extra Charges",
-                value: `${Number(contract.extraCharges || 0).toLocaleString()} ${currency}`,
-              },
-            ]}
-          />
 
           <div className="overflow-hidden rounded-xl border border-revix-border bg-revix-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-revix-border bg-revix-surface/50 px-4 py-3">
@@ -1035,6 +1066,9 @@ export function RentalContractDetailPage({
                     {isRtl ? "القيمة" : "Cost"}
                   </th>
                   <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "العملة" : "Currency"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
                     {isRtl ? "الموظف" : "Employee"}
                   </th>
                   <th className="px-3.5 py-2.5 text-start">
@@ -1045,7 +1079,7 @@ export function RentalContractDetailPage({
               <tbody className="divide-y divide-revix-border/60">
                 {extensions.length === 0 ? (
                   <TableEmptyRow
-                    colSpan={7}
+                    colSpan={8}
                     title={isRtl ? "لا توجد تمديدات مسجلة" : "No extensions recorded"}
                     description={
                       isRtl
@@ -1069,7 +1103,10 @@ export function RentalContractDetailPage({
                         {ext.endDate}
                       </td>
                       <td className="px-3 py-2.5 font-medium text-emerald-700 tabular-nums whitespace-nowrap" dir="ltr">
-                        +{Number(ext.extensionCost || 0).toLocaleString()} {currency}
+                        {Number(ext.extensionCost || 0).toLocaleString()}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-revix-secondary whitespace-nowrap" dir="ltr">
+                        {currency}
                       </td>
                       <td className="px-3 py-2.5 font-medium text-revix-dark whitespace-nowrap">
                         {ext.createdByUserName || "—"}

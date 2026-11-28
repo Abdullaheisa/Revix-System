@@ -71,6 +71,7 @@ export interface ReservationRecord {
   updatedAt: Date;
   // Enriched presentation fields
   customerName?: string;
+  customerCode?: string;
   customerPhone?: string;
   variantTitle?: string;
   variantBodyStyleId?: string | null;
@@ -147,6 +148,7 @@ export interface RentalContractRecord {
   vehicleDailyKmLimit?: number | null;
   vehicleExtraKmRate?: number | null;
   customerName?: string;
+  customerCode?: string;
   customerPhone?: string;
   customerSecondaryPhone?: string | null;
   customerNationality?: string | null;

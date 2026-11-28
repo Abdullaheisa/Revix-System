@@ -73,6 +73,89 @@ function getDefaultDescription(
     : `Car rental payment ${car} — Contract ${contract.contractNumber}`;
 }
 
+type PaymentPurposeKey =
+  | "rental_payment"
+  | "deposit"
+  | "traffic_fines"
+  | "repairs"
+  | "late_fees"
+  | "car_wash"
+  | "extra_km"
+  | "fuel_charges"
+  | "other";
+
+const PAYMENT_PURPOSE_OPTIONS: ReadonlyArray<{
+  value: PaymentPurposeKey;
+  receiptEn: string;
+  receiptAr: string;
+  refundEn: string;
+  refundAr: string;
+}> = [
+  {
+    value: "rental_payment",
+    receiptEn: "Rental Payment",
+    receiptAr: "دفعة من إيجار العقد",
+    refundEn: "Rental Refund",
+    refundAr: "مرتجع من إيجار العقد",
+  },
+  {
+    value: "deposit",
+    receiptEn: "Security Deposit",
+    receiptAr: "تأمين مسترد (ديبوزت)",
+    refundEn: "Deposit Refund",
+    refundAr: "رد تأمين (ديبوزت)",
+  },
+  {
+    value: "traffic_fines",
+    receiptEn: "Traffic Fines",
+    receiptAr: "مخالفات مرورية",
+    refundEn: "Traffic Fines Refund",
+    refundAr: "مرتجع مخالفات مرورية",
+  },
+  {
+    value: "repairs",
+    receiptEn: "Repairs & Damage",
+    receiptAr: "إصلاحات وأضرار",
+    refundEn: "Repairs Refund",
+    refundAr: "مرتجع إصلاحات وأضرار",
+  },
+  {
+    value: "late_fees",
+    receiptEn: "Late Return Fees",
+    receiptAr: "غرامات تأخير",
+    refundEn: "Late Fees Refund",
+    refundAr: "مرتجع غرامات تأخير",
+  },
+  {
+    value: "car_wash",
+    receiptEn: "Car Wash Fees",
+    receiptAr: "رسوم غسيل سيارة",
+    refundEn: "Car Wash Refund",
+    refundAr: "مرتجع رسوم غسيل سيارة",
+  },
+  {
+    value: "extra_km",
+    receiptEn: "Extra KM Charges",
+    receiptAr: "رسوم كيلومتر إضافي",
+    refundEn: "Extra KM Refund",
+    refundAr: "مرتجع رسوم كيلومتر إضافي",
+  },
+  {
+    value: "fuel_charges",
+    receiptEn: "Fuel Charges",
+    receiptAr: "رسوم وقود",
+    refundEn: "Fuel Charges Refund",
+    refundAr: "مرتجع رسوم وقود",
+  },
+  {
+    value: "other",
+    receiptEn: "Other Charges",
+    receiptAr: "رسوم أخرى",
+    refundEn: "Other Refund",
+    refundAr: "مرتجع أخرى",
+  },
+];
+
 export function ContractVoucherModal({
   contract,
   initialVoucherType,
@@ -84,13 +167,14 @@ export function ContractVoucherModal({
   const currentUser = ctx?.data?.user ?? null;
 
   const [amount, setAmount] = useState<number>(0);
-  const [paymentPurpose, setPaymentPurpose] = useState<"rental_payment" | "deposit">("rental_payment");
+  const [paymentPurpose, setPaymentPurpose] = useState<PaymentPurposeKey>("rental_payment");
   const [paymentMethod, setPaymentMethod] = useState<VoucherPaymentMethod>("cash");
   const [paymentDate, setPaymentDate] = useState<string>(() =>
     new Date().toISOString().slice(0, 10),
   );
   const [referenceNo, setReferenceNo] = useState("");
   const [bankName, setBankName] = useState("");
+  const [notes, setNotes] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeSavedVoucher, setActiveSavedVoucher] =
     useState<ContractVoucherDto | null>(null);
@@ -108,6 +192,7 @@ export function ContractVoucherModal({
     setPaymentDate(new Date().toISOString().slice(0, 10));
     setReferenceNo("");
     setBankName("");
+    setNotes("");
     setErrorMsg(null);
     setActiveSavedVoucher(null);
   }, [contract, initialVoucherType]);
@@ -118,23 +203,20 @@ export function ContractVoucherModal({
   const currency = contract.currencyCode || company?.baseCurrency || "EGP";
   const vouchers = vouchersRes?.data ?? [];
   const meta = VOUCHER_TYPE_META[voucherType];
+  const selectedPurpose =
+    PAYMENT_PURPOSE_OPTIONS.find((opt) => opt.value === paymentPurpose) ??
+    PAYMENT_PURPOSE_OPTIONS[0];
   const purposeLabel =
-    paymentPurpose === "deposit"
-      ? voucherType === "refund"
-        ? isRtl
-          ? "رد تأمين (ديبوزت)"
-          : "Deposit Refund"
-        : isRtl
-          ? "تأمين مسترد (ديبوزت)"
-          : "Security Deposit"
-      : voucherType === "refund"
-        ? isRtl
-          ? "مرتجع إيجار العقد"
-          : "Rental Refund"
-        : isRtl
-          ? "دفعة من إيجار العقد"
-          : "Rental Payment";
-  const dynamicDescription = purposeLabel;
+    voucherType === "refund"
+      ? isRtl
+        ? selectedPurpose.refundAr
+        : selectedPurpose.refundEn
+      : isRtl
+        ? selectedPurpose.receiptAr
+        : selectedPurpose.receiptEn;
+  const dynamicDescription = notes.trim()
+    ? `${purposeLabel} — ${notes.trim()}`
+    : purposeLabel;
 
   const previewSheet: VoucherSheetData = activeSavedVoucher
     ? {
@@ -283,33 +365,20 @@ export function ContractVoucherModal({
                 disabled={Boolean(activeSavedVoucher)}
                 value={paymentPurpose}
                 onChange={(e) =>
-                  setPaymentPurpose(e.target.value as "rental_payment" | "deposit")
+                  setPaymentPurpose(e.target.value as PaymentPurposeKey)
                 }
                 buttonClassName="h-10 rounded-lg text-xs"
-                options={[
-                  {
-                    value: "rental_payment",
-                    label:
-                      voucherType === "refund"
-                        ? isRtl
-                          ? "مرتجع من إيجار العقد"
-                          : "Rental Refund"
-                        : isRtl
-                          ? "دفعة من إيجار العقد"
-                          : "Rental Payment",
-                  },
-                  {
-                    value: "deposit",
-                    label:
-                      voucherType === "refund"
-                        ? isRtl
-                          ? "رد تأمين (ديبوزت)"
-                          : "Deposit Refund"
-                        : isRtl
-                          ? "تأمين مسترد (ديبوزت)"
-                          : "Security Deposit",
-                  },
-                ]}
+                options={PAYMENT_PURPOSE_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label:
+                    voucherType === "refund"
+                      ? isRtl
+                        ? opt.refundAr
+                        : opt.refundEn
+                      : isRtl
+                        ? opt.receiptAr
+                        : opt.receiptEn,
+                }))}
               />
             </div>
 
@@ -413,6 +482,14 @@ export function ContractVoucherModal({
                 placeholder={isRtl ? "اسم البنك..." : "Bank name..."}
               />
             )}
+
+            <FormInput
+              disabled={Boolean(activeSavedVoucher)}
+              label={isRtl ? "ملاحظات (اختياري)" : "Notes (Optional)"}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={isRtl ? "أضف ملاحظة..." : "Add a note..."}
+            />
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">

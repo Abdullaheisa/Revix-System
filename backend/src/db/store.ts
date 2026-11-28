@@ -742,6 +742,7 @@ export interface AuthDataStore {
     companyId: string;
     partnerName: string;
     partnerWebsiteUrl: string;
+    partnerEmail?: string | null;
     keyPrefix: string;
     keyHash: string;
     scopes?: string[];
