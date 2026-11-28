@@ -63,6 +63,8 @@ export function ExtendContractForm({
     () => addDaysIso(contract.endDate, 1),
     [contract.endDate],
   );
+  const [inputMode, setInputMode] = useState<"days" | "calendar">("days");
+  const [daysInput, setDaysInput] = useState(1);
   const [newEndDate, setNewEndDate] = useState(minNewEndDate);
   const [notes, setNotes] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -169,20 +171,83 @@ export function ExtendContractForm({
         </div>
       </div>
 
-      <div>
-        <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
-          {isRtl ? "تاريخ الانتهاء الجديد *" : "New End Date *"}
-        </label>
-        <RevixDatePicker
-          size="sm"
-          isRtl={isRtl}
-          required
-          minDate={minNewEndDate}
-          value={newEndDate}
-          onChange={(next) => setNewEndDate(next)}
-          buttonClassName="h-10 rounded-lg text-xs font-mono"
-        />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-revix-dark">
+          {isRtl ? "تحديد مدة التمديد:" : "Extension Duration:"}
+        </span>
+        <div className="inline-flex rounded-lg border border-revix-border bg-white p-0.5">
+          <button
+            type="button"
+            onClick={() => setInputMode("days")}
+            className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+              inputMode === "days" ? "bg-revix-primary text-white" : "text-revix-secondary"
+            }`}
+          >
+            {isRtl ? "بالأيام" : "By Days"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setInputMode("calendar")}
+            className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+              inputMode === "calendar" ? "bg-revix-primary text-white" : "text-revix-secondary"
+            }`}
+          >
+            {isRtl ? "بالتقويم" : "Calendar"}
+          </button>
+        </div>
       </div>
+
+      {inputMode === "days" ? (
+        <div className="grid grid-cols-2 gap-3">
+          <FormInput
+            type="number"
+            min={1}
+            max={3650}
+            required
+            label={isRtl ? "المدة بالأيام *" : "Days *"}
+            value={daysInput}
+            onChange={(e) => {
+              const d = Math.max(1, Number.parseInt(e.target.value || "1", 10) || 1);
+              setDaysInput(d);
+              setNewEndDate(addDaysIso(contract.endDate, d));
+            }}
+          />
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
+              {isRtl ? "نهاية التمديد" : "Extension End Date"}
+            </label>
+            <div className="flex h-10 items-center rounded-lg border border-revix-border bg-slate-50 px-3 font-mono text-xs font-bold text-revix-dark" dir="ltr">
+              {newEndDate}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
+            {isRtl ? "تاريخ الانتهاء الجديد *" : "New End Date *"}
+          </label>
+          <RevixDatePicker
+            size="sm"
+            isRtl={isRtl}
+            required
+            minDate={minNewEndDate}
+            value={newEndDate}
+            onChange={(next) => {
+              setNewEndDate(next);
+              const diff = Math.max(
+                1,
+                Math.ceil(
+                  (new Date(next.slice(0, 10)).getTime() -
+                    new Date(contract.endDate.slice(0, 10)).getTime()) /
+                    (1000 * 60 * 60 * 24),
+                ),
+              );
+              setDaysInput(diff);
+            }}
+            buttonClassName="h-10 rounded-lg text-xs font-mono"
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-3 gap-2 rounded-xl border border-emerald-900/15 bg-emerald-50/40 px-3.5 py-3">
         <div>
@@ -242,7 +307,7 @@ export function ExtendContractForm({
     return (
       <form
         onSubmit={handleSubmit}
-        className="space-y-4 text-xs"
+        className="space-y-3 text-xs"
         dir={isRtl ? "rtl" : "ltr"}
       >
         {errorMsg && (
@@ -252,95 +317,125 @@ export function ExtendContractForm({
           <Alert variant="success" message={successMsg} onClose={() => setSuccessMsg(null)} />
         )}
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
-          {/* Inputs Column */}
-          <div className="space-y-4 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-revix-border bg-revix-surface/50 px-4 py-3">
-              <div>
-                <div className="text-xs font-bold text-revix-dark">
-                  {contract.customerName} — {contract.vehicleName}
-                </div>
-                <div className="mt-0.5 text-[11px] text-revix-secondary">
-                  {isRtl ? "تاريخ الانتهاء الحالي:" : "Current End Date:"}{" "}
-                  <span className="font-mono font-bold text-revix-dark">{contract.endDate}</span>
-                </div>
-              </div>
-              <div className="rounded-lg bg-white px-3 py-1.5 border border-revix-border text-end">
-                <div className="text-[10px] text-revix-secondary">
-                  {activeTierLabel}
-                </div>
-                <div className="font-mono text-xs font-bold text-revix-primary">
-                  {dailyRate.toLocaleString()} {currency} / {isRtl ? "يوم" : "day"}
-                </div>
-              </div>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-revix-border pb-2.5 text-[11px] text-revix-secondary">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              {isRtl ? "بداية التمديد:" : "Extension Start:"}{" "}
+              <strong className="font-mono text-revix-dark" dir="ltr">{contract.endDate}</strong>
+            </span>
+          </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
-                  {isRtl ? "تاريخ الانتهاء الجديد *" : "New End Date *"}
-                </label>
-                <RevixDatePicker
-                  size="sm"
-                  isRtl={isRtl}
-                  required
-                  minDate={minNewEndDate}
-                  value={newEndDate}
-                  onChange={(next) => setNewEndDate(next)}
-                  buttonClassName="h-10 rounded-lg text-xs font-mono"
-                />
-              </div>
-              <FormInput
-                type="text"
-                label={isRtl ? "ملاحظات التمديد (اختياري)" : "Extension Notes (Optional)"}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder={isRtl ? "سبب التمديد أو ملاحظات..." : "Reason for extension..."}
-              />
+          <div className="inline-flex rounded-lg border border-revix-border bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setInputMode("days")}
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                inputMode === "days" ? "bg-revix-primary text-white" : "text-revix-secondary"
+              }`}
+            >
+              {isRtl ? "بالأيام" : "By Days"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setInputMode("calendar")}
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold ${
+                inputMode === "calendar" ? "bg-revix-primary text-white" : "text-revix-secondary"
+              }`}
+            >
+              {isRtl ? "بالتقويم" : "Calendar"}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+              {isRtl ? "بداية التمديد" : "Start Date"}
+            </label>
+            <div className="flex h-10 items-center rounded-lg border border-revix-border bg-slate-50 px-3 font-mono text-xs font-semibold text-revix-dark" dir="ltr">
+              {contract.endDate}
             </div>
           </div>
 
-          {/* Summary & Action Column */}
-          <div className="rounded-xl border border-emerald-900/15 bg-emerald-50/45 p-4 space-y-4 lg:col-span-5">
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <div className="text-[10.5px] text-revix-secondary">
-                  {isRtl ? "الأيام المضافة" : "Added Days"}
-                </div>
-                <div className="mt-0.5 font-mono text-sm font-bold text-revix-dark">
-                  +{addedDays} {isRtl ? "يوم" : addedDays === 1 ? "day" : "days"}
+          {inputMode === "days" ? (
+            <>
+              <div className="sm:col-span-2">
+                <FormInput
+                  type="number"
+                  min={1}
+                  max={3650}
+                  required
+                  label={isRtl ? "المدة بالأيام *" : "Days *"}
+                  value={daysInput}
+                  className="!h-10 !text-xs font-mono font-bold"
+                  onChange={(e) => {
+                    const d = Math.max(1, Number.parseInt(e.target.value || "1", 10) || 1);
+                    setDaysInput(d);
+                    setNewEndDate(addDaysIso(contract.endDate, d));
+                  }}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                  {isRtl ? "نهاية التمديد" : "End Date"}
+                </label>
+                <div className="flex h-10 items-center rounded-lg border border-emerald-900/15 bg-emerald-50/60 px-3 font-mono text-xs font-bold text-revix-primary" dir="ltr">
+                  {newEndDate}
                 </div>
               </div>
-              <div>
-                <div className="text-[10.5px] text-revix-secondary">
-                  {isRtl ? "قيمة التمديد" : "Extension Cost"}
-                </div>
-                <div className="mt-0.5 font-mono text-sm font-bold text-revix-primary">
-                  +{addedAmount >= 0 ? addedAmount.toLocaleString() : addedAmount.toLocaleString()} {currency}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10.5px] text-revix-secondary">
-                  {isRtl ? "الإجمالي الجديد" : "New Total"}
-                </div>
-                <div className="mt-0.5 font-mono text-sm font-extrabold text-revix-dark">
-                  {newTotalAmount.toLocaleString()} {currency}
-                </div>
-              </div>
+            </>
+          ) : (
+            <div className="sm:col-span-4">
+              <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                {isRtl ? "نهاية التمديد *" : "New End Date *"}
+              </label>
+              <RevixDatePicker
+                size="sm"
+                isRtl={isRtl}
+                required
+                minDate={minNewEndDate}
+                value={newEndDate}
+                onChange={(next) => {
+                  setNewEndDate(next);
+                  const diff = Math.max(
+                    1,
+                    Math.ceil(
+                      (new Date(next.slice(0, 10)).getTime() -
+                        new Date(contract.endDate.slice(0, 10)).getTime()) /
+                        (1000 * 60 * 60 * 24),
+                    ),
+                  );
+                  setDaysInput(diff);
+                }}
+                buttonClassName="!h-10 rounded-lg text-xs font-mono"
+              />
             </div>
+          )}
 
+          <div className="sm:col-span-4">
+            <FormInput
+              type="text"
+              label={isRtl ? "ملاحظات (اختياري)" : "Notes (Optional)"}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={isRtl ? "سبب التمديد..." : "Reason..."}
+              className="!h-10 !text-xs"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
             <Button
               type="submit"
               disabled={isLoading || addedDays <= 0}
-              className="w-full justify-center"
+              className="!min-h-0 !h-10 w-full justify-center py-0"
             >
               {isLoading
                 ? isRtl
-                  ? "جاري التمديد..."
-                  : "Extending..."
+                  ? "جاري..."
+                  : "Saving..."
                 : isRtl
                   ? "تأكيد التمديد"
-                  : "Confirm Extension"}
+                  : "Extend"}
             </Button>
           </div>
         </div>

@@ -154,16 +154,12 @@ export function OnboardingWizard({ isRtl }: OnboardingWizardProps) {
       setBranchCurrency(meta.currencyCode);
       setBranchTimezone(meta.defaultTimezone);
     }
-    if (!isCodeTouched) {
-      setBranchCode(deriveBranchCode(branchCity, nextCode, 1));
-    }
+    setBranchCode(deriveBranchCode(branchCity, nextCode, 1));
   }
 
   function handleBranchCityChange(val: string) {
     setBranchCity(val);
-    if (!isCodeTouched) {
-      setBranchCode(deriveBranchCode(val, branchCountry, 1));
-    }
+    setBranchCode(deriveBranchCode(val, branchCountry, 1));
   }
 
   function handleUseCompanyAddress() {
@@ -607,14 +603,16 @@ export function OnboardingWizard({ isRtl }: OnboardingWizardProps) {
                   required
                 />
                 <FormInput
-                  label={isRtl ? "كود الفرع" : "Branch code"}
+                  label={
+                    isRtl
+                      ? "كود المدينة / الفرع (تلقائي)"
+                      : "City / Branch code (auto)"
+                  }
                   dir="ltr"
-                  placeholder="CAI-01"
+                  placeholder="CAI"
                   value={branchCode}
-                  onChange={(e) => {
-                    setIsCodeTouched(true);
-                    setBranchCode(e.target.value.toUpperCase());
-                  }}
+                  readOnly
+                  className="cursor-not-allowed bg-slate-50 font-mono text-slate-600"
                   required
                 />
               </div>

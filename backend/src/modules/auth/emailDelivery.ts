@@ -33,6 +33,40 @@ export interface NetworkInvitationEmailPayload {
   rawToken: string;
 }
 
+export interface PartnerBookingNotificationEmailPayload {
+  toEmail: string;
+  localCompanyName: string;
+  mainCompanyName: string;
+  partnerName: string;
+  bookingReference: string;
+  externalBookingId: string;
+  vehicleName: string;
+  vehicleCategory?: string;
+  vehicleSpecs?: string;
+  branchName: string;
+  returnBranchName?: string;
+  pickupDate: string;
+  pickupTime?: string;
+  returnDate: string;
+  returnTime?: string;
+  totalDays: number;
+  dailyRate: number;
+  totalAmount: number;
+  currency: string;
+  securityDepositAmount?: number;
+  mileagePolicy?: string;
+  fuelPolicy?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  customerCountry?: string;
+  driverAge?: number;
+  flightNumber?: string;
+  notes?: string;
+  locale: "en" | "ar";
+  isMainCompanyCopy?: boolean;
+}
+
 export interface EmailDeliveryAdapter {
   sendVerificationEmail(payload: VerificationEmailPayload): Promise<void>;
   sendPasswordResetEmail(payload: PasswordResetEmailPayload): Promise<void>;
@@ -41,6 +75,9 @@ export interface EmailDeliveryAdapter {
   ): Promise<void>;
   sendNetworkInvitationEmail?(
     payload: NetworkInvitationEmailPayload,
+  ): Promise<void>;
+  sendPartnerBookingNotificationEmail?(
+    payload: PartnerBookingNotificationEmailPayload,
   ): Promise<void>;
 }
 
@@ -158,6 +195,33 @@ export class DevConsoleEmailDeliveryAdapter extends InMemoryEmailDeliveryAdapter
           : `Network Link Invitation from ${payload.mainCompanyName}`,
       actionUrl: link,
       extra: `From: ${payload.mainCompanyName} -> To: ${payload.localCompanyName} (Strict View-Only)`,
+    });
+  }
+
+  async sendPartnerBookingNotificationEmail(
+    payload: PartnerBookingNotificationEmailPayload,
+  ): Promise<void> {
+    const link = `${this.frontendOrigin}/${payload.locale}/workspace/fleet/reservations`;
+    const isOwnMainFleet =
+      payload.isMainCompanyCopy && payload.localCompanyName === payload.mainCompanyName;
+    const recipient = payload.isMainCompanyCopy
+      ? payload.mainCompanyName
+      : payload.localCompanyName;
+    const ownerTag = isOwnMainFleet
+      ? "الشركة الأم"
+      : `شركة محلية: ${payload.localCompanyName}`;
+    this.logBox({
+      title: payload.isMainCompanyCopy
+        ? "NEW PARTNER BOOKING FOR MAIN COMPANY (حجز جديد للشركة الأم)"
+        : "NEW PARTNER BOOKING FOR LOCAL COMPANY (حجز جديد لشركة محلية)",
+      to: payload.toEmail,
+      recipient,
+      subject:
+        payload.locale === "ar"
+          ? `حجز جديد رقم ${payload.bookingReference} (${ownerTag}) - ${payload.partnerName}`
+          : `New booking ${payload.bookingReference} (${payload.localCompanyName}) - ${payload.partnerName}`,
+      actionUrl: link,
+      extra: `Owner: ${ownerTag} | Vehicle: ${payload.vehicleName} | Dates: ${payload.pickupDate} -> ${payload.returnDate} | Total: ${payload.totalAmount} ${payload.currency} | Customer: ${payload.customerName} (${payload.customerPhone})`,
     });
   }
 
@@ -354,6 +418,107 @@ export class NodemailerEmailDeliveryAdapter implements EmailDeliveryAdapter {
     const text = isAr
       ? `السادة ${payload.localCompanyName}،\n\nتدعوكم ${payload.mainCompanyName} لربط الفروع بالشبكة الرئيسية.\nللمراجعة والقبول:\n${link}`
       : `Dear ${payload.localCompanyName},\n\n${payload.mainCompanyName} invites you to connect to their network.\nReview here:\n${link}`;
+
+    await this.deliver({ to: payload.toEmail, subject, html, text });
+  }
+
+  async sendPartnerBookingNotificationEmail(
+    payload: PartnerBookingNotificationEmailPayload,
+  ): Promise<void> {
+    const link = `${this.frontendOrigin}/${payload.locale}/workspace/fleet/reservations`;
+    const isAr = payload.locale === "ar";
+    const isOwnMainFleet =
+      payload.isMainCompanyCopy && payload.localCompanyName === payload.mainCompanyName;
+    const recipientName = payload.isMainCompanyCopy
+      ? payload.mainCompanyName
+      : payload.localCompanyName;
+    const ownerLineAr = isOwnMainFleet
+      ? `السيارة تابعة لأسطول <strong>الشركة الأم (${payload.mainCompanyName})</strong>`
+      : `السيارة تابعة للشركة المحلية: <strong>${payload.localCompanyName}</strong>`;
+    const ownerLineEn = isOwnMainFleet
+      ? `Fleet Owner: <strong>${payload.mainCompanyName} (Main Company)</strong>`
+      : `Fleet Owner: <strong>${payload.localCompanyName} (Local Company)</strong>`;
+
+    const subject = isAr
+      ? `حجز جديد (${payload.bookingReference}) - ${isOwnMainFleet ? payload.mainCompanyName : payload.localCompanyName} عبر ${payload.partnerName}`
+      : `New booking (${payload.bookingReference}) - ${payload.localCompanyName} via ${payload.partnerName}`;
+
+    const html = this.buildEmailTemplate({
+      locale: payload.locale,
+      preheader: isAr
+        ? `وصلكم حجز جديد رقم ${payload.bookingReference}`
+        : `New booking ${payload.bookingReference}`,
+      title: isAr ? "إشعار حجز جديد عبر الشركاء" : "New Partner Booking Notification",
+      greeting: isAr ? `السادة ${recipientName}،` : `Dear ${recipientName},`,
+      bodyHtml: isAr
+        ? `<p>تم استلام حجز جديد مؤكد عبر الموقع الشريك <strong>${payload.partnerName}</strong> (${ownerLineAr}):</p>
+           <div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:14px 16px;font-size:13px;line-height:1.8;">
+             <div style="font-weight:700;color:#14532D;margin-bottom:4px;">تفاصيل الحجز</div>
+             <div><strong>رقم الحجز:</strong> ${payload.bookingReference}</div>
+             <div><strong>المرجع الخارجي:</strong> ${payload.externalBookingId}</div>
+             <div><strong>الحالة:</strong> مؤكد (CONFIRMED)</div>
+             <div><strong>السيارة:</strong> ${payload.vehicleName}${payload.vehicleCategory ? ` (${payload.vehicleCategory})` : ""}</div>
+             ${payload.vehicleSpecs ? `<div><strong>المواصفات:</strong> ${payload.vehicleSpecs}</div>` : ""}
+             <div><strong>الاستلام:</strong> ${payload.branchName} — ${payload.pickupDate}${payload.pickupTime ? ` (${payload.pickupTime})` : ""}</div>
+             <div><strong>الإرجاع:</strong> ${payload.returnBranchName || payload.branchName} — ${payload.returnDate}${payload.returnTime ? ` (${payload.returnTime})` : ""}</div>
+             <div><strong>المدة:</strong> ${payload.totalDays} أيام</div>
+             <hr style="border:none;border-top:1px solid #E5E7EB;margin:8px 0;" />
+             <div style="font-weight:700;color:#14532D;margin-bottom:4px;">التفاصيل المالية والسياسات</div>
+             <div><strong>السعر اليومي:</strong> ${payload.dailyRate} ${payload.currency}</div>
+             <div><strong>الإجمالي:</strong> ${payload.totalAmount} ${payload.currency}</div>
+             ${payload.securityDepositAmount != null ? `<div><strong>مبلغ التأمين:</strong> ${payload.securityDepositAmount} ${payload.currency}</div>` : ""}
+             ${payload.mileagePolicy ? `<div><strong>الكيلومترات:</strong> ${payload.mileagePolicy}</div>` : ""}
+             ${payload.fuelPolicy ? `<div><strong>سياسة الوقود:</strong> ${payload.fuelPolicy}</div>` : ""}
+             <hr style="border:none;border-top:1px solid #E5E7EB;margin:8px 0;" />
+             <div style="font-weight:700;color:#14532D;margin-bottom:4px;">بيانات العميل</div>
+             <div><strong>الاسم:</strong> ${payload.customerName}</div>
+             <div><strong>الهاتف:</strong> ${payload.customerPhone}</div>
+             <div><strong>البريد الإلكتروني:</strong> ${payload.customerEmail}</div>
+             ${payload.customerCountry ? `<div><strong>بلد الإقامة:</strong> ${payload.customerCountry}</div>` : ""}
+             ${payload.driverAge ? `<div><strong>عمر السائق:</strong> ${payload.driverAge}</div>` : ""}
+             ${payload.flightNumber ? `<div><strong>رقم الرحلة:</strong> ${payload.flightNumber}</div>` : ""}
+             ${payload.notes ? `<div><strong>ملاحظات:</strong> ${payload.notes}</div>` : ""}
+           </div>
+           <p>تم تسجيل الحجز وبيانات العميل تلقائياً في النظام.</p>`
+        : `<p>A new confirmed booking has been received via partner <strong>${payload.partnerName}</strong> (${ownerLineEn}):</p>
+           <div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:14px 16px;font-size:13px;line-height:1.8;">
+             <div style="font-weight:700;color:#14532D;margin-bottom:4px;">Booking Details</div>
+             <div><strong>Booking Ref:</strong> ${payload.bookingReference}</div>
+             <div><strong>External Ref:</strong> ${payload.externalBookingId}</div>
+             <div><strong>Status:</strong> CONFIRMED</div>
+             <div><strong>Vehicle:</strong> ${payload.vehicleName}${payload.vehicleCategory ? ` (${payload.vehicleCategory})` : ""}</div>
+             ${payload.vehicleSpecs ? `<div><strong>Specs:</strong> ${payload.vehicleSpecs}</div>` : ""}
+             <div><strong>Pickup:</strong> ${payload.branchName} — ${payload.pickupDate}${payload.pickupTime ? ` (${payload.pickupTime})` : ""}</div>
+             <div><strong>Return:</strong> ${payload.returnBranchName || payload.branchName} — ${payload.returnDate}${payload.returnTime ? ` (${payload.returnTime})` : ""}</div>
+             <div><strong>Duration:</strong> ${payload.totalDays} days</div>
+             <hr style="border:none;border-top:1px solid #E5E7EB;margin:8px 0;" />
+             <div style="font-weight:700;color:#14532D;margin-bottom:4px;">Pricing &amp; Policies</div>
+             <div><strong>Daily Rate:</strong> ${payload.dailyRate} ${payload.currency}</div>
+             <div><strong>Total:</strong> ${payload.totalAmount} ${payload.currency}</div>
+             ${payload.securityDepositAmount != null ? `<div><strong>Security Deposit:</strong> ${payload.securityDepositAmount} ${payload.currency}</div>` : ""}
+             ${payload.mileagePolicy ? `<div><strong>Mileage:</strong> ${payload.mileagePolicy}</div>` : ""}
+             ${payload.fuelPolicy ? `<div><strong>Fuel Policy:</strong> ${payload.fuelPolicy}</div>` : ""}
+             <hr style="border:none;border-top:1px solid #E5E7EB;margin:8px 0;" />
+             <div style="font-weight:700;color:#14532D;margin-bottom:4px;">Customer Details</div>
+             <div><strong>Name:</strong> ${payload.customerName}</div>
+             <div><strong>Phone:</strong> ${payload.customerPhone}</div>
+             <div><strong>Email:</strong> ${payload.customerEmail}</div>
+             ${payload.customerCountry ? `<div><strong>Country:</strong> ${payload.customerCountry}</div>` : ""}
+             ${payload.driverAge ? `<div><strong>Driver Age:</strong> ${payload.driverAge}</div>` : ""}
+             ${payload.flightNumber ? `<div><strong>Flight Number:</strong> ${payload.flightNumber}</div>` : ""}
+             ${payload.notes ? `<div><strong>Notes:</strong> ${payload.notes}</div>` : ""}
+           </div>
+           <p>The reservation and customer details have been automatically added to the system.</p>`,
+      buttonText: isAr ? "عرض الحجز في النظام" : "View Booking in Revix",
+      buttonUrl: link,
+      expiryNote: isAr
+        ? "هذه رسالة تلقائية من نظام ريفكس."
+        : "This is an automated notification from Revix.",
+    });
+
+    const text = isAr
+      ? `السادة ${recipientName}،\nحجز جديد رقم ${payload.bookingReference} (${payload.externalBookingId}) عبر ${payload.partnerName}.\nمالك الأسطول: ${isOwnMainFleet ? payload.mainCompanyName : payload.localCompanyName}\nالسيارة: ${payload.vehicleName}\nالاستلام: ${payload.branchName} | ${payload.pickupDate} ${payload.pickupTime || ""}\nالإرجاع: ${payload.returnBranchName || payload.branchName} | ${payload.returnDate} ${payload.returnTime || ""}\nالمدة: ${payload.totalDays} أيام | السعر اليومي: ${payload.dailyRate} ${payload.currency} | الإجمالي: ${payload.totalAmount} ${payload.currency}${payload.securityDepositAmount != null ? ` | التأمين: ${payload.securityDepositAmount} ${payload.currency}` : ""}\nالعميل: ${payload.customerName} | ${payload.customerPhone} | ${payload.customerEmail}${payload.customerCountry ? ` | ${payload.customerCountry}` : ""}${payload.flightNumber ? ` | رحلة: ${payload.flightNumber}` : ""}\nعرض الحجز: ${link}`
+      : `Dear ${recipientName},\nNew booking ${payload.bookingReference} (${payload.externalBookingId}) via ${payload.partnerName}.\nOwner: ${payload.localCompanyName}\nVehicle: ${payload.vehicleName}\nPickup: ${payload.branchName} | ${payload.pickupDate} ${payload.pickupTime || ""}\nReturn: ${payload.returnBranchName || payload.branchName} | ${payload.returnDate} ${payload.returnTime || ""}\nDuration: ${payload.totalDays} days | Daily: ${payload.dailyRate} ${payload.currency} | Total: ${payload.totalAmount} ${payload.currency}\nCustomer: ${payload.customerName} | ${payload.customerPhone} | ${payload.customerEmail}\nView: ${link}`;
 
     await this.deliver({ to: payload.toEmail, subject, html, text });
   }

@@ -3572,6 +3572,9 @@ export class PostgresAuthDataStore implements AuthDataStore {
       returnCondition: (r.return_condition as string | null) ?? null,
       secondDriverName: (r.second_driver_name as string | null) ?? null,
       secondDriverLicenseNo: (r.second_driver_license_no as string | null) ?? null,
+      secondDriverLicenseExpiry: (r.second_driver_license_expiry as string | null) ?? null,
+      secondDriverNationalId: (r.second_driver_national_id as string | null) ?? null,
+      secondDriverNationalIdExpiry: (r.second_driver_national_id_expiry as string | null) ?? null,
       sponsorName: (r.sponsor_name as string | null) ?? null,
       sponsorNationalId: (r.sponsor_national_id as string | null) ?? null,
       sponsorPhone: (r.sponsor_phone as string | null) ?? null,
@@ -3598,6 +3601,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
       vehicleModel: (r.vehicle_model as string | undefined) ?? undefined,
       vehicleModelYear: r.vehicle_model_year != null ? Number(r.vehicle_model_year) : undefined,
       vehicleCategory: (r.vehicle_category as string | undefined) ?? undefined,
+      vehicleSippCode: (r.vehicle_sipp_code as string | null) ?? null,
       vehicleColor: (r.vehicle_color as string | undefined) ?? undefined,
       vehicleInsuranceCompany: (r.vehicle_insurance_company as string | null) ?? null,
       vehicleInsuranceExpiry: r.vehicle_insurance_expiry
@@ -3634,6 +3638,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
               vv.model AS vehicle_model,
               vv.model_year AS vehicle_model_year,
               vv.category AS vehicle_category,
+              vv.sipp_code AS vehicle_sipp_code,
               fv.color AS vehicle_color,
               fv.mileage_odometer AS vehicle_mileage_odometer,
               COALESCE(NULLIF(TRIM(fv.insurance_company), ''), vip.provider_name) AS vehicle_insurance_company,
@@ -3701,6 +3706,9 @@ export class PostgresAuthDataStore implements AuthDataStore {
     notes?: string | null;
     secondDriverName?: string | null;
     secondDriverLicenseNo?: string | null;
+    secondDriverLicenseExpiry?: string | null;
+    secondDriverNationalId?: string | null;
+    secondDriverNationalIdExpiry?: string | null;
     sponsorName?: string | null;
     sponsorNationalId?: string | null;
     sponsorPhone?: string | null;
@@ -3729,9 +3737,9 @@ export class PostgresAuthDataStore implements AuthDataStore {
         (company_id, branch_id, contract_number, vehicle_id, customer_id, status,
          start_date, end_date, return_time, pickup_odometer, daily_rate, total_days,
          subtotal, discount, insurance_fee, extra_charges, total_amount, paid_amount, deposit_amount,
-         notes, second_driver_name, second_driver_license_no, sponsor_name, sponsor_national_id, sponsor_phone,
+         notes, second_driver_name, second_driver_license_no, second_driver_license_expiry, second_driver_national_id, second_driver_national_id_expiry, sponsor_name, sponsor_national_id, sponsor_phone,
          customer_signature_data_url, signed_at, reservation_id, created_by_user_id)
-       VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$27,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24::text, CASE WHEN $24::text IS NOT NULL THEN NOW() ELSE NULL END, $25, $26)
+       VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$27,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$28,$29,$30,$21,$22,$23,$24::text, CASE WHEN $24::text IS NOT NULL THEN NOW() ELSE NULL END, $25, $26)
        RETURNING *`,
       [
         input.companyId,
@@ -3761,6 +3769,9 @@ export class PostgresAuthDataStore implements AuthDataStore {
         input.reservationId || null,
         input.createdByUserId || null,
         input.returnTime?.trim() || null,
+        input.secondDriverLicenseExpiry?.trim() || null,
+        input.secondDriverNationalId?.trim() || null,
+        input.secondDriverNationalIdExpiry?.trim() || null,
       ],
     );
 
@@ -3949,14 +3960,25 @@ export class PostgresAuthDataStore implements AuthDataStore {
     companyId: string,
     contractId: string,
     input: {
+      startDate?: string;
+      addedDays?: number;
       endDate: string;
       dailyRate?: number;
       totalDays: number;
       subtotal: number;
       totalAmount: number;
+      extensionCost?: number;
       notes?: string | null;
+      createdByUserId?: string | null;
     },
   ): Promise<RentalContractRecord | null> {
+    const prevRes = await this.pool.query<{ end_date: string }>(
+      `SELECT end_date::text AS end_date FROM rental_contracts WHERE id = $1 AND company_id = $2 AND status = 'active'`,
+      [contractId, companyId],
+    );
+    if (!prevRes.rows[0]) return null;
+    const prevEndDate = input.startDate || this.formatPgDate(prevRes.rows[0].end_date);
+
     const res = await this.pool.query(
       `UPDATE rental_contracts
        SET end_date = $3::date,
@@ -3980,8 +4002,61 @@ export class PostgresAuthDataStore implements AuthDataStore {
       ],
     );
     if (!res.rows[0]) return null;
+
+    await this.pool.query(
+      `INSERT INTO rental_contract_extensions (
+         company_id, contract_id, extension_number, start_date, added_days, end_date,
+         daily_rate, extension_cost, notes, created_by_user_id
+       )
+       VALUES (
+         $1, $2,
+         COALESCE((SELECT MAX(extension_number) FROM rental_contract_extensions WHERE contract_id = $2), 0) + 1,
+         $3::date, $4, $5::date, $6, $7, $8, $9
+       )`,
+      [
+        companyId,
+        contractId,
+        prevEndDate,
+        input.addedDays ?? 1,
+        input.endDate,
+        input.dailyRate ?? 0,
+        input.extensionCost ?? 0,
+        input.notes ?? null,
+        input.createdByUserId ?? null,
+      ],
+    );
+
     const list = await this.listRentalContracts(companyId);
     return list.find((c) => c.id === contractId) ?? null;
+  }
+
+  async listContractExtensions(
+    companyId: string,
+    contractId: string,
+  ): Promise<import("./contracts/rentals.ts").ContractExtensionRecord[]> {
+    const res = await this.pool.query(
+      `SELECT e.*, COALESCE(u.full_name, u.email) AS created_by_user_name
+       FROM rental_contract_extensions e
+       LEFT JOIN users u ON u.id = e.created_by_user_id
+       WHERE e.company_id = $1 AND e.contract_id = $2
+       ORDER BY e.extension_number ASC`,
+      [companyId, contractId],
+    );
+    return res.rows.map((r) => ({
+      id: String(r.id),
+      companyId: String(r.company_id),
+      contractId: String(r.contract_id),
+      extensionNumber: Number(r.extension_number),
+      startDate: this.formatPgDate(r.start_date),
+      addedDays: Number(r.added_days),
+      endDate: this.formatPgDate(r.end_date),
+      dailyRate: Number(r.daily_rate ?? 0),
+      extensionCost: Number(r.extension_cost ?? 0),
+      notes: (r.notes as string | null) ?? null,
+      createdByUserId: (r.created_by_user_id as string | null) ?? null,
+      createdByUserName: (r.created_by_user_name as string | null) ?? null,
+      createdAt: new Date(String(r.created_at)),
+    }));
   }
 
   private mapContractVoucherRow(r: Record<string, unknown>): ContractVoucherRecord {
@@ -4045,10 +4120,10 @@ export class PostgresAuthDataStore implements AuthDataStore {
   }): Promise<ContractVoucherRecord> {
     const prefix =
       input.voucherType === "receipt"
-        ? "RV"
+        ? "REC"
         : input.voucherType === "payment"
-          ? "PV"
-          : "RF";
+          ? "PAY"
+          : "REF";
     const countRes = await this.pool.query<{ cnt: number }>(
       `SELECT COUNT(*)::int AS cnt FROM contract_vouchers WHERE company_id = $1 AND voucher_type = $2`,
       [input.companyId, input.voucherType],
@@ -4079,6 +4154,24 @@ export class PostgresAuthDataStore implements AuthDataStore {
         input.createdByUserId || null,
       ],
     );
+
+    if (input.voucherType === "receipt") {
+      await this.pool.query(
+        `UPDATE rental_contracts
+         SET paid_amount = COALESCE(paid_amount, 0) + $3,
+             updated_at = NOW()
+         WHERE id = $1 AND company_id = $2`,
+        [input.contractId, input.companyId, input.amount],
+      );
+    } else if (input.voucherType === "refund") {
+      await this.pool.query(
+        `UPDATE rental_contracts
+         SET paid_amount = GREATEST(0, COALESCE(paid_amount, 0) - $3),
+             updated_at = NOW()
+         WHERE id = $1 AND company_id = $2`,
+        [input.contractId, input.companyId, input.amount],
+      );
+    }
 
     const list = await this.listContractVouchers(input.companyId, input.contractId);
     const created = list.find((v) => v.id === res.rows[0]!.id);
@@ -4833,12 +4926,35 @@ export class PostgresAuthDataStore implements AuthDataStore {
       branchName: row.branch_name ? String(row.branch_name) : undefined,
       returnBranchName: row.return_branch_name ? String(row.return_branch_name) : null,
       currencyCode: row.currency_code ? String(row.currency_code) : undefined,
+      companyName: row.company_name ? String(row.company_name) : undefined,
+      isPartnerReservation: row.is_partner_reservation != null ? Boolean(row.is_partner_reservation) : undefined,
     };
   }
 
-  async listReservations(companyId: string): Promise<ReservationRecord[]> {
+  async listReservations(
+    companyId: string,
+    options?: { includeNetwork?: boolean },
+  ): Promise<ReservationRecord[]> {
+    const whereClause = options?.includeNetwork
+      ? `WHERE (
+           r.company_id = $1
+           OR (
+             EXISTS (
+               SELECT 1 FROM company_network_links cnl
+               WHERE cnl.main_company_id = $1
+                 AND cnl.local_company_id = r.company_id
+                 AND cnl.status = 'active'
+             )
+             AND r.partner_key_id IN (
+               SELECT id FROM partner_api_keys WHERE company_id = $1
+             )
+           )
+         )`
+      : `WHERE r.company_id = $1`;
     const res = await this.pool.query(
       `SELECT r.*,
+              comp.name AS company_name,
+              (r.company_id <> $1) AS is_partner_reservation,
               c.full_name AS customer_name,
               c.phone AS customer_phone,
               TRIM(CONCAT_WS(' ', vv.make, vv.model, vv.model_year::text, vv.trim)) AS variant_title,
@@ -4852,6 +4968,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
               COALESCE(cu.full_name, cu.email) AS created_by_user_name,
               COALESCE(xu.full_name, xu.email) AS cancelled_by_user_name
        FROM reservations r
+       JOIN companies comp ON comp.id = r.company_id
        JOIN customers c ON c.id = r.customer_id
        JOIN vehicle_variants vv ON vv.id = r.variant_id
        JOIN branches b ON b.id = r.branch_id
@@ -4860,7 +4977,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
        LEFT JOIN fleet_vehicles fv ON fv.id = r.assigned_vehicle_id
        LEFT JOIN users cu ON cu.id = r.created_by_user_id
        LEFT JOIN users xu ON xu.id = r.cancelled_by_user_id
-       WHERE r.company_id = $1
+       ${whereClause}
        ORDER BY r.created_at DESC`,
       [companyId],
     );

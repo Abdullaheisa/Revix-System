@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useSignRentalContractMutation,
   type RentalContractDto,
@@ -21,6 +21,7 @@ interface RentalContractPrintModalProps {
   isRtl: boolean;
   onClose: () => void;
   onSigned?: (updated: RentalContractDto) => void;
+  autoPrint?: boolean;
 }
 
 function splitClauses(raw: string | null | undefined, fallback: string): string[] {
@@ -171,7 +172,9 @@ export function RentalContractPrintModal({
   isRtl,
   onClose,
   onSigned,
+  autoPrint = true,
 }: RentalContractPrintModalProps) {
+  const autoPrintedIdRef = useRef<string | null>(null);
   const { data: ctx } = useGetWorkspaceContextQuery();
   const [signContract, { isLoading: isSigning }] = useSignRentalContractMutation();
   const [updateMySignature, { isLoading: isSavingEmpSig }] = useUpdateMySignatureMutation();
@@ -192,23 +195,42 @@ export function RentalContractPrintModal({
     [company?.contractTermsEn],
   );
 
+  const canCurrentUserSignAsEmployee =
+    !contract?.createdByUserId || contract.createdByUserId === currentUser?.id;
+  const lessorSignatureUrl =
+    savedEmployeeSig ||
+    contract?.createdByUserSignatureDataUrl ||
+    (canCurrentUserSignAsEmployee ? currentUser?.signatureDataUrl : null) ||
+    null;
+
+  const lesseeSignatureUrl = savedCustomerSig || contract?.customerSignatureDataUrl || null;
+  const canPromptEmployeeSign = !lessorSignatureUrl && canCurrentUserSignAsEmployee;
+
+  useEffect(() => {
+    if (!autoPrint || !contract) {
+      autoPrintedIdRef.current = null;
+      return;
+    }
+    if (autoPrintedIdRef.current === contract.id) return;
+    autoPrintedIdRef.current = contract.id;
+
+    const timer = setTimeout(() => {
+      if (canPromptEmployeeSign) {
+        setSignTarget("employee");
+        return;
+      }
+      triggerIframePrint();
+      setTimeout(() => onClose(), 500);
+    }, 100);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPrint, contract?.id]);
+
   if (!contract) return null;
 
   const currency = contract.currencyCode || company?.baseCurrency || "EGP";
   const accent = company?.brandColor || "#14532D";
   const contractTime = formatTime(contract.createdAt);
-
-  // Employee signature comes strictly from the contract creator (or current user if they are the creator)
-  const canCurrentUserSignAsEmployee =
-    !contract.createdByUserId || contract.createdByUserId === currentUser?.id;
-  const lessorSignatureUrl =
-    savedEmployeeSig ||
-    contract.createdByUserSignatureDataUrl ||
-    (canCurrentUserSignAsEmployee ? currentUser?.signatureDataUrl : null) ||
-    null;
-
-  const lesseeSignatureUrl = savedCustomerSig || contract.customerSignatureDataUrl || null;
-  const canPromptEmployeeSign = !lessorSignatureUrl && canCurrentUserSignAsEmployee;
 
   const dailyKmLabel =
     contract.vehicleDailyKmLimit && contract.vehicleDailyKmLimit > 0
@@ -227,6 +249,12 @@ export function RentalContractPrintModal({
         await updateMySignature({ signatureDataUrl: dataUrl }).unwrap();
         setSavedEmployeeSig(dataUrl);
         setSignTarget(null);
+        if (autoPrint) {
+          setTimeout(() => {
+            triggerIframePrint();
+            setTimeout(() => onClose(), 400);
+          }, 80);
+        }
         return;
       }
       const res = await signContract({
@@ -243,16 +271,7 @@ export function RentalContractPrintModal({
     }
   }
 
-  function handlePrintContract() {
-    if (canPromptEmployeeSign) {
-      setSignError(
-        isRtl
-          ? "يجب إضافة توقيع الموظف المسئول أولاً قبل الطباعة."
-          : "Employee signature is required before printing.",
-      );
-      setSignTarget("employee");
-      return;
-    }
+  function triggerIframePrint() {
     const container = document.getElementById("revix-printable-contract");
     if (!container) return;
 
@@ -356,9 +375,26 @@ export function RentalContractPrintModal({
     }, 350);
   }
 
+  function handlePrintContract() {
+    if (canPromptEmployeeSign) {
+      setSignError(
+        isRtl
+          ? "يجب إضافة توقيع الموظف المسئول أولاً قبل الطباعة."
+          : "Employee signature is required before printing.",
+      );
+      setSignTarget("employee");
+      return;
+    }
+    triggerIframePrint();
+  }
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]"
+      className={
+        autoPrint
+          ? "pointer-events-none fixed -left-[99999px] top-0 opacity-0"
+          : "fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]"
+      }
       dir="ltr"
     >
       <style>{`
@@ -481,51 +517,77 @@ export function RentalContractPrintModal({
                   </div>
                 </div>
 
-                <div className="brand-box rounded-lg border overflow-hidden">
-                  <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
-                    <span>Second Driver Details</span>
-                    <span>بيانات السائق الثاني</span>
+                {(contract.secondDriverName ||
+                  contract.secondDriverLicenseNo ||
+                  contract.secondDriverNationalId) && (
+                  <div className="brand-box rounded-lg border overflow-hidden">
+                    <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
+                      <span>Second Driver Details</span>
+                      <span>بيانات السائق الثاني</span>
+                    </div>
+                    <div className="px-2.5 py-1.5 space-y-1">
+                      <BilingualRow
+                        labelEn="Driver Name"
+                        labelAr="اسم السائق"
+                        value={contract.secondDriverName}
+                      />
+                      <BilingualRow
+                        labelEn="License No."
+                        labelAr="رقم الرخصة"
+                        value={contract.secondDriverLicenseNo}
+                        mono
+                      />
+                      <BilingualRow
+                        labelEn="License Expiry"
+                        labelAr="انتهاء الرخصة"
+                        value={contract.secondDriverLicenseExpiry}
+                        mono
+                      />
+                      <BilingualRow
+                        labelEn="Civil ID No."
+                        labelAr="الرقم المدني / البطاقة"
+                        value={contract.secondDriverNationalId}
+                        mono
+                      />
+                      <BilingualRow
+                        labelEn="ID Expiry"
+                        labelAr="انتهاء البطاقة"
+                        value={contract.secondDriverNationalIdExpiry}
+                        mono
+                      />
+                    </div>
                   </div>
-                  <div className="px-2.5 py-1.5 space-y-1">
-                    <BilingualRow
-                      labelEn="License No."
-                      labelAr="رقم الرخصة"
-                      value={contract.secondDriverLicenseNo}
-                      mono
-                    />
-                    <BilingualRow
-                      labelEn="Driver Name"
-                      labelAr="اسم السائق"
-                      value={contract.secondDriverName}
-                    />
-                  </div>
-                </div>
+                )}
 
-                <div className="brand-box rounded-lg border overflow-hidden">
-                  <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
-                    <span>Sponsor Details</span>
-                    <span>بيانات الكفيل</span>
+                {(contract.sponsorName ||
+                  contract.sponsorNationalId ||
+                  contract.sponsorPhone) && (
+                  <div className="brand-box rounded-lg border overflow-hidden">
+                    <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
+                      <span>Sponsor Details</span>
+                      <span>بيانات الكفيل</span>
+                    </div>
+                    <div className="px-2.5 py-1.5 space-y-1">
+                      <BilingualRow
+                        labelEn="Civil ID"
+                        labelAr="الرقم المدني"
+                        value={contract.sponsorNationalId}
+                        mono
+                      />
+                      <BilingualRow
+                        labelEn="Name"
+                        labelAr="الاسم"
+                        value={contract.sponsorName}
+                      />
+                      <BilingualRow
+                        labelEn="Phone"
+                        labelAr="تلفون"
+                        value={contract.sponsorPhone}
+                        mono
+                      />
+                    </div>
                   </div>
-                  <div className="px-2.5 py-1.5 space-y-1">
-                    <BilingualRow
-                      labelEn="Civil ID"
-                      labelAr="الرقم المدني"
-                      value={contract.sponsorNationalId}
-                      mono
-                    />
-                    <BilingualRow
-                      labelEn="Name"
-                      labelAr="الاسم"
-                      value={contract.sponsorName}
-                    />
-                    <BilingualRow
-                      labelEn="Phone"
-                      labelAr="تلفون"
-                      value={contract.sponsorPhone}
-                      mono
-                    />
-                  </div>
-                </div>
+                )}
 
                 <div className="brand-box rounded-lg border overflow-hidden">
                   <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
@@ -659,8 +721,14 @@ export function RentalContractPrintModal({
               </div>
             </div>
 
-            {/* Bottom 3 Signatures */}
-            <div className="grid grid-cols-3 gap-3 pt-1">
+            {/* Bottom Signatures */}
+            <div
+              className={`grid gap-3 pt-1 ${
+                contract.sponsorName || contract.sponsorNationalId || contract.sponsorPhone
+                  ? "grid-cols-3"
+                  : "grid-cols-2"
+              }`}
+            >
               <SignatureBox
                 labelEn="Lessor's Signature"
                 labelAr="توقيع المؤجر"
@@ -668,11 +736,13 @@ export function RentalContractPrintModal({
                 subLabel={contract.createdByUserName}
                 onClick={canPromptEmployeeSign ? () => setSignTarget("employee") : undefined}
               />
-              <SignatureBox
-                labelEn="Sponsor's Signature"
-                labelAr="توقيع الكفيل"
-                subLabel={contract.sponsorName}
-              />
+              {(contract.sponsorName || contract.sponsorNationalId || contract.sponsorPhone) && (
+                <SignatureBox
+                  labelEn="Sponsor's Signature"
+                  labelAr="توقيع الكفيل"
+                  subLabel={contract.sponsorName}
+                />
+              )}
               <SignatureBox
                 labelEn="Lessee's Signature"
                 labelAr="توقيع المستأجر"
@@ -737,7 +807,13 @@ export function RentalContractPrintModal({
               </div>
             </div>
 
-            <div className="revix-sig-row grid grid-cols-3 gap-3 pt-0.5">
+            <div
+              className={`revix-sig-row grid gap-3 pt-0.5 ${
+                contract.sponsorName || contract.sponsorNationalId || contract.sponsorPhone
+                  ? "grid-cols-3"
+                  : "grid-cols-2"
+              }`}
+            >
               <SignatureBox
                 labelEn="Lessor's Signature"
                 labelAr="توقيع المؤجر"
@@ -745,11 +821,13 @@ export function RentalContractPrintModal({
                 subLabel={contract.createdByUserName}
                 onClick={canPromptEmployeeSign ? () => setSignTarget("employee") : undefined}
               />
-              <SignatureBox
-                labelEn="Sponsor's Signature"
-                labelAr="توقيع الكفيل"
-                subLabel={contract.sponsorName}
-              />
+              {(contract.sponsorName || contract.sponsorNationalId || contract.sponsorPhone) && (
+                <SignatureBox
+                  labelEn="Sponsor's Signature"
+                  labelAr="توقيع الكفيل"
+                  subLabel={contract.sponsorName}
+                />
+              )}
               <SignatureBox
                 labelEn="Lessee's Signature"
                 labelAr="توقيع المستأجر"

@@ -7,7 +7,6 @@ import { FormInput } from "@/components/ui/FormField";
 import { RevixIcon } from "@/components/ui/RevixIcons";
 import { RevixSelect } from "@/components/ui/RevixSelect";
 import {
-  DetailTileGrid,
   StudioModal,
   MASTER_LABEL_CLASS,
 } from "@/components/shared/workspace";
@@ -85,6 +84,7 @@ export function ContractVoucherModal({
   const currentUser = ctx?.data?.user ?? null;
 
   const [amount, setAmount] = useState<number>(0);
+  const [paymentPurpose, setPaymentPurpose] = useState<"rental_payment" | "deposit">("rental_payment");
   const [paymentMethod, setPaymentMethod] = useState<VoucherPaymentMethod>("cash");
   const [paymentDate, setPaymentDate] = useState<string>(() =>
     new Date().toISOString().slice(0, 10),
@@ -102,7 +102,8 @@ export function ContractVoucherModal({
 
   useEffect(() => {
     if (!contract) return;
-    setAmount(getDefaultAmount(contract, initialVoucherType));
+    setAmount(0);
+    setPaymentPurpose(initialVoucherType === "refund" ? "deposit" : "rental_payment");
     setPaymentMethod("cash");
     setPaymentDate(new Date().toISOString().slice(0, 10));
     setReferenceNo("");
@@ -117,7 +118,23 @@ export function ContractVoucherModal({
   const currency = contract.currencyCode || company?.baseCurrency || "EGP";
   const vouchers = vouchersRes?.data ?? [];
   const meta = VOUCHER_TYPE_META[voucherType];
-  const dynamicDescription = getDefaultDescription(contract, voucherType, isRtl);
+  const purposeLabel =
+    paymentPurpose === "deposit"
+      ? voucherType === "refund"
+        ? isRtl
+          ? "رد تأمين (ديبوزت)"
+          : "Deposit Refund"
+        : isRtl
+          ? "تأمين مسترد (ديبوزت)"
+          : "Security Deposit"
+      : voucherType === "refund"
+        ? isRtl
+          ? "مرتجع إيجار العقد"
+          : "Rental Refund"
+        : isRtl
+          ? "دفعة من إيجار العقد"
+          : "Rental Payment";
+  const dynamicDescription = purposeLabel;
 
   const previewSheet: VoucherSheetData = activeSavedVoucher
     ? {
@@ -143,10 +160,10 @@ export function ContractVoucherModal({
     : {
         voucherNumber:
           voucherType === "receipt"
-            ? "RV-NEW"
+            ? "REC-NEW"
             : voucherType === "payment"
-              ? "PV-NEW"
-              : "RF-NEW",
+              ? "PAY-NEW"
+              : "REF-NEW",
         voucherType,
         amount,
         currencyCode: currency,
@@ -222,6 +239,9 @@ export function ContractVoucherModal({
           res.data.createdByUserSignatureDataUrl ||
           currentUser?.signatureDataUrl,
       });
+      setTimeout(() => {
+        onClose();
+      }, 600);
     } catch (err) {
       setErrorMsg(
         getApiErrorMessage(err) ||
@@ -234,11 +254,11 @@ export function ContractVoucherModal({
     <StudioModal
       isOpen={Boolean(contract)}
       onClose={onClose}
-      maxWidthClass="max-w-4xl"
+      maxWidthClass="max-w-lg"
       title={
         isRtl
           ? `${meta.ar} — عقد ${contract.contractNumber}`
-          : `${meta.en} — ${contract.contractNumber}`
+          : `${meta.en.replace(/\s*VOUCHER/i, "")} — ${contract.contractNumber}`
       }
     >
       <div className="space-y-5" dir={isRtl ? "rtl" : "ltr"}>
@@ -250,50 +270,49 @@ export function ContractVoucherModal({
           />
         )}
 
-        {/* Read-Only Dynamic Contract Data */}
-        <div className="rounded-xl border border-revix-border bg-revix-surface/50 p-4 space-y-3">
-          <DetailTileGrid
-            columns={4}
-            items={[
-              {
-                label: isRtl ? "نوع السند" : "Voucher Type",
-                value: (
-                  <span
-                    className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-bold ${meta.badgeCls}`}
-                  >
-                    {isRtl ? meta.ar : meta.en}
-                  </span>
-                ),
-              },
-              {
-                label: isRtl ? "رقم العقد" : "Contract #",
-                value: <span className="font-mono">{contract.contractNumber}</span>,
-              },
-              {
-                label: isRtl ? "اسم العميل" : "Customer Name",
-                value: contract.customerName || "—",
-              },
-              {
-                label: isRtl ? "إجمالي العقد" : "Contract Total",
-                value: (
-                  <span className="font-mono">
-                    {Number(contract.totalAmount || 0).toLocaleString()} {currency}
-                  </span>
-                ),
-              },
-            ]}
-          />
-          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
-            <span className="font-semibold text-slate-500">
-              {isRtl ? "وذلك عن: " : "For: "}
-            </span>
-            <span className="font-semibold text-slate-900">{dynamicDescription}</span>
-          </div>
-        </div>
-
-        {/* Manual Payment Entry Fields (No auto-submit on Enter) */}
+        {/* Manual Payment Entry Fields (One per line) */}
         <div className="rounded-xl border border-revix-border bg-white p-4 space-y-4">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="space-y-3.5">
+            <div>
+              <label className={MASTER_LABEL_CLASS}>
+                {isRtl ? "نوع / غرض الدفعة *" : "Payment Title / Purpose *"}
+              </label>
+              <RevixSelect
+                size="sm"
+                isRtl={isRtl}
+                disabled={Boolean(activeSavedVoucher)}
+                value={paymentPurpose}
+                onChange={(e) =>
+                  setPaymentPurpose(e.target.value as "rental_payment" | "deposit")
+                }
+                buttonClassName="h-10 rounded-lg text-xs"
+                options={[
+                  {
+                    value: "rental_payment",
+                    label:
+                      voucherType === "refund"
+                        ? isRtl
+                          ? "مرتجع من إيجار العقد"
+                          : "Rental Refund"
+                        : isRtl
+                          ? "دفعة من إيجار العقد"
+                          : "Rental Payment",
+                  },
+                  {
+                    value: "deposit",
+                    label:
+                      voucherType === "refund"
+                        ? isRtl
+                          ? "رد تأمين (ديبوزت)"
+                          : "Deposit Refund"
+                        : isRtl
+                          ? "تأمين مسترد (ديبوزت)"
+                          : "Security Deposit",
+                  },
+                ]}
+              />
+            </div>
+
             <FormInput
               type="number"
               min={0.01}
@@ -301,6 +320,7 @@ export function ContractVoucherModal({
               disabled={Boolean(activeSavedVoucher)}
               label={isRtl ? `المبلغ (${currency}) *` : `Amount (${currency}) *`}
               value={amount || ""}
+              placeholder={isRtl ? "أدخل المبلغ..." : "Enter amount..."}
               onChange={(e) => setAmount(Number(e.target.value) || 0)}
               className="font-mono font-bold"
             />
@@ -314,9 +334,16 @@ export function ContractVoucherModal({
                 isRtl={isRtl}
                 disabled={Boolean(activeSavedVoucher)}
                 value={paymentMethod}
-                onChange={(e) =>
-                  setPaymentMethod(e.target.value as VoucherPaymentMethod)
-                }
+                onChange={(e) => {
+                  const next = e.target.value as VoucherPaymentMethod;
+                  setPaymentMethod(next);
+                  if (next === "cash") {
+                    setReferenceNo("");
+                    setBankName("");
+                  } else if (next === "link") {
+                    setBankName("");
+                  }
+                }}
                 buttonClassName="h-10 rounded-lg text-xs"
                 options={[
                   { value: "cash", label: isRtl ? "كاش" : "Cash" },
@@ -328,31 +355,64 @@ export function ContractVoucherModal({
               />
             </div>
 
-            <FormInput
-              type="date"
-              disabled={Boolean(activeSavedVoucher)}
-              label={isRtl ? "تاريخ الدفع *" : "Payment Date *"}
-              value={paymentDate}
-              onChange={(e) => setPaymentDate(e.target.value)}
-              className="font-mono"
-            />
+            {paymentMethod !== "cash" && (
+              <FormInput
+                disabled={Boolean(activeSavedVoucher)}
+                label={
+                  paymentMethod === "knet"
+                    ? isRtl
+                      ? "رقم التفويض / المرجع (K-Net Auth / Ref)"
+                      : "Auth / Track Ref No."
+                    : paymentMethod === "link"
+                      ? isRtl
+                        ? "رقم المعاملة / المرجع (Transaction ID)"
+                        : "Transaction / Link Ref No."
+                      : paymentMethod === "bank_transfer"
+                        ? isRtl
+                          ? "رقم الحوالة البنكية"
+                          : "Transfer Ref No."
+                        : isRtl
+                          ? "رقم الشيك"
+                          : "Cheque No."
+                }
+                value={referenceNo}
+                onChange={(e) => setReferenceNo(e.target.value)}
+                placeholder={
+                  paymentMethod === "cheque"
+                    ? isRtl
+                      ? "أدخل رقم الشيك..."
+                      : "Enter cheque number..."
+                    : isRtl
+                      ? "أدخل الرقم المرجعي..."
+                      : "Enter reference number..."
+                }
+                className="font-mono"
+              />
+            )}
 
-            <FormInput
-              disabled={Boolean(activeSavedVoucher)}
-              label={isRtl ? "رقم الشيك / المرجع" : "Cheque / Ref No."}
-              value={referenceNo}
-              onChange={(e) => setReferenceNo(e.target.value)}
-              placeholder={isRtl ? "اختياري..." : "Optional..."}
-              className="font-mono"
-            />
-
-            <FormInput
-              disabled={Boolean(activeSavedVoucher)}
-              label={isRtl ? "البنك" : "Bank"}
-              value={bankName}
-              onChange={(e) => setBankName(e.target.value)}
-              placeholder={isRtl ? "اسم البنك..." : "Bank name..."}
-            />
+            {(paymentMethod === "knet" ||
+              paymentMethod === "bank_transfer" ||
+              paymentMethod === "cheque") && (
+              <FormInput
+                disabled={Boolean(activeSavedVoucher)}
+                label={
+                  paymentMethod === "knet"
+                    ? isRtl
+                      ? "البنك / جهاز الدفع (اختياري)"
+                      : "Bank / POS Terminal (Optional)"
+                    : paymentMethod === "bank_transfer"
+                      ? isRtl
+                        ? "اسم البنك"
+                        : "Bank Name"
+                      : isRtl
+                        ? "البنك المسحوب عليه"
+                        : "Issuing Bank"
+                }
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+                placeholder={isRtl ? "اسم البنك..." : "Bank name..."}
+              />
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
@@ -371,7 +431,7 @@ export function ContractVoucherModal({
                     setBankName("");
                   }}
                 >
-                  {isRtl ? "إنشاء سند جديد" : "New Voucher"}
+                  {isRtl ? "جديد" : "New"}
                 </Button>
                 <Button
                   type="button"
@@ -379,7 +439,7 @@ export function ContractVoucherModal({
                   onClick={() => printCurrentVoucher(previewSheet)}
                 >
                   <RevixIcon name="file-text" size={14} />
-                  <span>{isRtl ? "طباعة السند" : "Print Voucher"}</span>
+                  <span>{isRtl ? "طباعة" : "Print"}</span>
                 </Button>
               </>
             ) : (
@@ -391,93 +451,83 @@ export function ContractVoucherModal({
               >
                 <RevixIcon name="file-text" size={14} />
                 <span>
-                  {isRtl ? "حفظ وطباعة السند" : "Save & Print Voucher"}
+                  {isRtl ? "حفظ وطباعة" : "Save & Print"}
                 </span>
               </Button>
             )}
           </div>
         </div>
 
-        {/* Live Voucher Preview */}
-        <div className="space-y-2">
-          <div className="text-xs font-bold text-revix-secondary">
-            {isRtl ? "معاينة السند قبل الطباعة" : "Voucher Print Preview"}
-          </div>
+        {/* Hidden Printable Sheet (direct print via iframe without preview) */}
+        <div className="pointer-events-none fixed -left-[99999px] top-0 opacity-0">
           <VoucherPrintSheet company={company} voucher={previewSheet} />
         </div>
-
-        {/* Previously Issued Vouchers */}
-        {!isLoadingHistory && vouchers.length > 0 && (
-          <div className="rounded-xl border border-revix-border bg-white p-3.5 space-y-2">
-            <div className="text-xs font-bold text-revix-dark">
-              {isRtl
-                ? `السندات المسجلة لهذا العقد (${vouchers.length})`
-                : `Issued Vouchers for Contract (${vouchers.length})`}
-            </div>
-            <div className="divide-y divide-slate-100">
-              {vouchers.map((v) => {
-                const vMeta = VOUCHER_TYPE_META[v.voucherType];
-                const pm = PAYMENT_METHOD_LABELS[v.paymentMethod];
-                return (
-                  <div
-                    key={v.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold text-rose-600">
-                        {v.voucherNumber}
-                      </span>
-                      <span
-                        className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-semibold ${vMeta.badgeCls}`}
-                      >
-                        {isRtl ? vMeta.ar : vMeta.en}
-                      </span>
-                      <span className="font-mono font-bold text-slate-900">
-                        {v.amount.toLocaleString()} {v.currencyCode}
-                      </span>
-                      <span className="text-slate-500">
-                        • {isRtl ? pm.ar : pm.en} • {v.paymentDate}
-                      </span>
-                      {v.createdByUserName && (
-                        <span className="text-[11px] text-slate-400">
-                          ({v.createdByUserName})
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveSavedVoucher(v);
-                        printCurrentVoucher({
-                          voucherNumber: v.voucherNumber,
-                          voucherType: v.voucherType,
-                          amount: v.amount,
-                          currencyCode: v.currencyCode,
-                          paymentMethod: v.paymentMethod,
-                          paymentDate: v.paymentDate,
-                          customerName:
-                            v.customerName || contract.customerName || "—",
-                          contractNumber:
-                            v.contractNumber || contract.contractNumber,
-                          referenceNo: v.referenceNo,
-                          bankName: v.bankName,
-                          description: v.description,
-                          employeeName: v.createdByUserName,
-                          employeeSignatureDataUrl:
-                            v.createdByUserSignatureDataUrl,
-                        });
-                      }}
-                      className="cursor-pointer rounded-md border border-revix-border bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-revix-dark hover:bg-revix-surface"
-                    >
-                      {isRtl ? "عرض وطباعة" : "View & Print"}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
     </StudioModal>
+  );
+}
+
+export function DirectVoucherPrinter({
+  voucher,
+  contract,
+  isRtl,
+  onDone,
+}: {
+  voucher: ContractVoucherDto | null;
+  contract: RentalContractDto;
+  isRtl: boolean;
+  onDone: () => void;
+}) {
+  const { data: ctx } = useGetWorkspaceContextQuery();
+  const company = ctx?.data?.company ?? null;
+
+  useEffect(() => {
+    if (!voucher) return;
+    const typeLabel = VOUCHER_TYPE_META[voucher.voucherType].ar;
+    const safeCustomer = (voucher.customerName || contract.customerName || "")
+      .replace(/[\\/:*?"<>|]+/g, "-")
+      .trim();
+    const pdfTitle = [typeLabel, voucher.voucherNumber, safeCustomer]
+      .filter(Boolean)
+      .join(" - ");
+
+    const timer = setTimeout(() => {
+      printHtmlElementInIframe({
+        elementId: "revix-direct-printable-voucher",
+        title: pdfTitle,
+        pageCss: "html, body { padding: 12mm; }",
+      });
+      setTimeout(() => onDone(), 500);
+    }, 80);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voucher?.id]);
+
+  if (!voucher) return null;
+
+  const sheetData: VoucherSheetData = {
+    voucherNumber: voucher.voucherNumber,
+    voucherType: voucher.voucherType,
+    amount: voucher.amount,
+    currencyCode: voucher.currencyCode,
+    paymentMethod: voucher.paymentMethod,
+    paymentDate: voucher.paymentDate,
+    customerName: voucher.customerName || contract.customerName || "—",
+    contractNumber: voucher.contractNumber || contract.contractNumber,
+    referenceNo: voucher.referenceNo,
+    bankName: voucher.bankName,
+    description: voucher.description,
+    employeeName: voucher.createdByUserName || contract.createdByUserName,
+    employeeSignatureDataUrl:
+      voucher.createdByUserSignatureDataUrl ||
+      contract.createdByUserSignatureDataUrl,
+  };
+
+  return (
+    <div className="pointer-events-none fixed -left-[99999px] top-0 opacity-0">
+      <div id="revix-direct-printable-voucher">
+        <VoucherPrintSheet voucher={sheetData} company={company} />
+      </div>
+    </div>
   );
 }

@@ -382,6 +382,9 @@ export interface RentalContractDto {
   returnCondition?: string | null;
   secondDriverName?: string | null;
   secondDriverLicenseNo?: string | null;
+  secondDriverLicenseExpiry?: string | null;
+  secondDriverNationalId?: string | null;
+  secondDriverNationalIdExpiry?: string | null;
   sponsorName?: string | null;
   sponsorNationalId?: string | null;
   sponsorPhone?: string | null;
@@ -411,6 +414,7 @@ export interface RentalContractDto {
   vehicleModel?: string;
   vehicleModelYear?: number;
   vehicleCategory?: string;
+  vehicleSippCode?: string | null;
   vehicleColor?: string;
   vehicleInsuranceCompany?: string | null;
   vehicleInsuranceExpiry?: string | null;
@@ -425,6 +429,22 @@ export interface RentalContractDto {
   customerAddress?: string | null;
   customerWorkAddress?: string | null;
   currencyCode?: string;
+}
+
+export interface ContractExtensionDto {
+  id: string;
+  companyId: string;
+  contractId: string;
+  extensionNumber: number;
+  startDate: string;
+  addedDays: number;
+  endDate: string;
+  dailyRate: number;
+  extensionCost: number;
+  notes: string | null;
+  createdByUserId: string | null;
+  createdByUserName?: string | null;
+  createdAt: string;
 }
 
 export type ContractVoucherType = "receipt" | "payment" | "refund";
@@ -1498,6 +1518,9 @@ export const fleetApi = baseApi.injectEndpoints({
         notes?: string | null;
         secondDriverName?: string | null;
         secondDriverLicenseNo?: string | null;
+        secondDriverLicenseExpiry?: string | null;
+        secondDriverNationalId?: string | null;
+        secondDriverNationalIdExpiry?: string | null;
         sponsorName?: string | null;
         sponsorNationalId?: string | null;
         sponsorPhone?: string | null;
@@ -1569,6 +1592,11 @@ export const fleetApi = baseApi.injectEndpoints({
 
     listContractVouchers: builder.query<ApiResponse<ContractVoucherDto[]>, string>({
       query: (contractId) => `/fleet/contracts/${contractId}/vouchers`,
+      providesTags: ["RentalContract"],
+    }),
+
+    listContractExtensions: builder.query<ApiResponse<ContractExtensionDto[]>, string>({
+      query: (contractId) => `/fleet/contracts/${contractId}/extensions`,
       providesTags: ["RentalContract"],
     }),
 
@@ -1956,6 +1984,8 @@ export interface ReservationDto {
   branchName?: string;
   returnBranchName?: string | null;
   currencyCode?: string;
+  companyName?: string;
+  isPartnerReservation?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -1987,6 +2017,7 @@ export const {
   useCancelRentalContractMutation,
   useExtendRentalContractMutation,
   useListContractVouchersQuery,
+  useListContractExtensionsQuery,
   useCreateContractVoucherMutation,
   useSignPurchaseOrderMutation,
   useListVehicleMakesQuery,

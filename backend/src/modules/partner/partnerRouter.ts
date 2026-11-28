@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import type { AuthDataStore } from "../../db/store.ts";
 import type { CompanyRecord, PartnerApiKeyRecord } from "../../db/contracts/workspace.ts";
+import type { EmailDeliveryAdapter } from "../auth/emailDelivery.ts";
 import { PartnerApiError, PartnerOfferService } from "./partnerOfferService.ts";
 
 interface PartnerAuthedRequest extends Request {
@@ -41,9 +42,12 @@ function sendError(res: Response, req: PartnerAuthedRequest, err: unknown) {
   });
 }
 
-export function createPartnerRouter(deps: { store: AuthDataStore }): Router {
+export function createPartnerRouter(deps: {
+  store: AuthDataStore;
+  emailAdapter?: EmailDeliveryAdapter;
+}): Router {
   const router = Router({ mergeParams: true });
-  const offerService = new PartnerOfferService(deps.store);
+  const offerService = new PartnerOfferService(deps.store, deps.emailAdapter);
 
   const authMiddleware = async (
     req: PartnerAuthedRequest,
@@ -128,7 +132,7 @@ export function createPartnerRouter(deps: { store: AuthDataStore }): Router {
       res.status(200).json({
         success: true,
         totalCount: locs.length,
-        data: locs.map(({ _ownerCompanyId: _omit, ...rest }) => rest),
+        data: locs.map(({ _branchRefs: _omit, ...rest }) => rest),
         meta: makeMeta(req),
       });
     } catch (err) {

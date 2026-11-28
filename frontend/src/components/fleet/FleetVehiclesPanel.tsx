@@ -602,15 +602,22 @@ export function FleetVehiclesPanel({ isRtl, branches, activeBranch, company }: F
                           {colorLabel}
                         </td>
                         <td className="py-2.5 px-3.5">
-                          <span
-                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
-                              vh.branchName
-                                ? "bg-revix-primary/10 text-revix-primary"
-                                : "bg-revix-surface text-revix-secondary border border-revix-border"
-                            }`}
-                          >
-                            {locationLabel}
-                          </span>
+                          <div className="flex flex-col items-start gap-1">
+                            <span
+                              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
+                                vh.branchName
+                                  ? "bg-revix-primary/10 text-revix-primary"
+                                  : "bg-revix-surface text-revix-secondary border border-revix-border"
+                              }`}
+                            >
+                              {locationLabel}
+                            </span>
+                            {vh.isPartnerVehicle && vh.companyName ? (
+                              <span className="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800 whitespace-nowrap">
+                                {isRtl ? `شركة محلية: ${vh.companyName}` : `Local: ${vh.companyName}`}
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="py-2.5 px-3.5 font-mono text-xs font-medium text-revix-dark tabular-nums whitespace-nowrap">
                           {vh.mileageOdometer.toLocaleString()} {isRtl ? "كم" : "km"}

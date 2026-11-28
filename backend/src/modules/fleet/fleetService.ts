@@ -1632,6 +1632,9 @@ export class FleetService {
       notes?: string | null;
       secondDriverName?: string | null;
       secondDriverLicenseNo?: string | null;
+      secondDriverLicenseExpiry?: string | null;
+      secondDriverNationalId?: string | null;
+      secondDriverNationalIdExpiry?: string | null;
       sponsorName?: string | null;
       sponsorNationalId?: string | null;
       sponsorPhone?: string | null;
@@ -1769,6 +1772,9 @@ export class FleetService {
       notes: input.notes ?? null,
       secondDriverName: input.secondDriverName ?? null,
       secondDriverLicenseNo: input.secondDriverLicenseNo ?? null,
+      secondDriverLicenseExpiry: input.secondDriverLicenseExpiry ?? null,
+      secondDriverNationalId: input.secondDriverNationalId ?? null,
+      secondDriverNationalIdExpiry: input.secondDriverNationalIdExpiry ?? null,
       sponsorName: input.sponsorName ?? null,
       sponsorNationalId: input.sponsorNationalId ?? null,
       sponsorPhone: input.sponsorPhone ?? null,
@@ -1973,12 +1979,16 @@ export class FleetService {
     const addedAmount = newTotalAmount - Number(existing.totalAmount || 0);
 
     const updated = await this.store.extendRentalContract(actor.company.id, contractId, {
+      startDate: existing.endDate,
+      addedDays,
       endDate: input.newEndDate.slice(0, 10),
       dailyRate,
       totalDays: newTotalDays,
       subtotal: newSubtotal,
       totalAmount: newTotalAmount,
+      extensionCost: addedAmount,
       notes: input.notes,
+      createdByUserId: actor.user.id,
     });
     if (!updated) {
       throw new FleetServiceError(404, "CONTRACT_NOT_FOUND", "Rental contract not found.");
@@ -2002,6 +2012,16 @@ export class FleetService {
     });
 
     return updated;
+  }
+
+  async listContractExtensions(actor: TenantActor, contractId: string) {
+    const existing = (await this.store.listRentalContracts(actor.company.id)).find(
+      (c) => c.id === contractId,
+    );
+    if (!existing) {
+      throw new FleetServiceError(404, "CONTRACT_NOT_FOUND", "Rental contract not found.");
+    }
+    return this.store.listContractExtensions(actor.company.id, contractId);
   }
 
   async cancelRentalContract(actor: TenantActor, contractId: string) {
@@ -2478,7 +2498,9 @@ export class FleetService {
   }
 
   async listReservations(actor: TenantActor): Promise<ReservationRecord[]> {
-    const rows = await this.store.listReservations(actor.company.id);
+    const rows = await this.store.listReservations(actor.company.id, {
+      includeNetwork: actor.company.operatingMode === "network_main",
+    });
     if (actor.role.scopeType === "assigned_branches") {
       return rows.filter((r) => actor.branchIds.includes(r.branchId));
     }

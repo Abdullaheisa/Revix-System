@@ -2360,7 +2360,7 @@ export class InMemoryAuthDataStore implements AuthDataStore {
     return rec;
   }
 
-  async listReservations(companyId: string) {
+  async listReservations(companyId: string, _options?: { includeNetwork?: boolean }) {
     return Array.from(this.reservationsById.values()).filter((r) => r.companyId === companyId);
   }
 
@@ -2470,16 +2470,21 @@ export class InMemoryAuthDataStore implements AuthDataStore {
     companyId: string,
     contractId: string,
     input: {
+      startDate?: string;
+      addedDays?: number;
       endDate: string;
       dailyRate?: number;
       totalDays: number;
       subtotal: number;
       totalAmount: number;
+      extensionCost?: number;
       notes?: string | null;
+      createdByUserId?: string | null;
     },
   ) {
     const existing = this.contractsById.get(contractId);
     if (!existing || existing.companyId !== companyId || existing.status !== "active") return null;
+    const prevEnd = input.startDate || existing.endDate;
     const updated = {
       ...existing,
       endDate: input.endDate,
@@ -2491,7 +2496,31 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       updatedAt: new Date(),
     };
     this.contractsById.set(contractId, updated);
+    const exts = (this.contractsById as unknown as { __exts?: Map<string, any[]> }).__exts ?? new Map<string, any[]>();
+    (this.contractsById as unknown as { __exts?: Map<string, any[]> }).__exts = exts;
+    const list = exts.get(contractId) ?? [];
+    list.push({
+      id: crypto.randomUUID(),
+      companyId,
+      contractId,
+      extensionNumber: list.length + 1,
+      startDate: prevEnd,
+      addedDays: input.addedDays ?? 1,
+      endDate: input.endDate,
+      dailyRate: input.dailyRate ?? existing.dailyRate,
+      extensionCost: input.extensionCost ?? 0,
+      notes: input.notes ?? null,
+      createdByUserId: input.createdByUserId ?? null,
+      createdByUserName: null,
+      createdAt: new Date(),
+    });
+    exts.set(contractId, list);
     return updated;
+  }
+
+  async listContractExtensions(companyId: string, contractId: string) {
+    const exts = (this.contractsById as unknown as { __exts?: Map<string, any[]> }).__exts;
+    return (exts?.get(contractId) ?? []).filter((e) => e.companyId === companyId);
   }
 
   async listContractVouchers(

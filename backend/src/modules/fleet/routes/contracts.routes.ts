@@ -81,6 +81,9 @@ router.post(
           notes: req.body?.notes ?? null,
           secondDriverName: typeof req.body?.secondDriverName === "string" ? req.body.secondDriverName.trim() || null : null,
           secondDriverLicenseNo: typeof req.body?.secondDriverLicenseNo === "string" ? req.body.secondDriverLicenseNo.trim() || null : null,
+          secondDriverLicenseExpiry: typeof req.body?.secondDriverLicenseExpiry === "string" ? req.body.secondDriverLicenseExpiry.trim() || null : null,
+          secondDriverNationalId: typeof req.body?.secondDriverNationalId === "string" ? req.body.secondDriverNationalId.trim() || null : null,
+          secondDriverNationalIdExpiry: typeof req.body?.secondDriverNationalIdExpiry === "string" ? req.body.secondDriverNationalIdExpiry.trim() || null : null,
           sponsorName: typeof req.body?.sponsorName === "string" ? req.body.sponsorName.trim() || null : null,
           sponsorNationalId: typeof req.body?.sponsorNationalId === "string" ? req.body.sponsorNationalId.trim() || null : null,
           sponsorPhone: typeof req.body?.sponsorPhone === "string" ? req.body.sponsorPhone.trim() || null : null,
@@ -193,6 +196,24 @@ router.post(
   );
 
   router.get(
+    "/contracts/:id/extensions",
+    guards.requirePermission("sales", "read"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      if (!id || !UUID_REGEX.test(id)) {
+        res.status(400).json({ ok: false, error: { code: "INVALID_CONTRACT_ID", message: "Invalid contract ID." } });
+        return;
+      }
+      try {
+        const extensions = await fleetService.listContractExtensions(req.tenantActor!, id!);
+        res.status(200).json({ ok: true, data: extensions });
+      } catch (err) {
+        handleFleetError(res, err);
+      }
+    },
+  );
+
+  router.get(
     "/contracts/:id/vouchers",
     guards.requirePermission("sales", "read"),
     async (req: AuthenticatedTenantRequest, res: Response) => {
@@ -240,7 +261,7 @@ router.post(
           voucherType,
           amount: Number(req.body?.amount ?? 0),
           paymentMethod,
-          paymentDate: String(req.body?.paymentDate ?? new Date().toISOString().slice(0, 10)),
+          paymentDate: new Date().toISOString().slice(0, 10),
           referenceNo: typeof req.body?.referenceNo === "string" ? req.body.referenceNo.trim() || null : null,
           bankName: typeof req.body?.bankName === "string" ? req.body.bankName.trim() || null : null,
           description: typeof req.body?.description === "string" ? req.body.description.trim() || null : null,

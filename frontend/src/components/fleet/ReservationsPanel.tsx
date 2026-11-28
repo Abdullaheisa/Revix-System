@@ -85,7 +85,7 @@ export function ReservationsPanel({ isRtl }: ReservationsPanelProps) {
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
       return smartMatch(search, {
         id: [r.reservationNumber, r.externalBookingRef],
-        name: [r.customerName, r.variantTitle],
+        name: [r.customerName, r.variantTitle, r.companyName, r.partnerName],
         phone: [r.customerPhone],
       });
     });
@@ -223,7 +223,26 @@ export function ReservationsPanel({ isRtl }: ReservationsPanelProps) {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-revix-secondary">{r.branchName || "—"}</td>
+                    <td className="px-3 py-2.5 text-revix-secondary">
+                      <div>{r.branchName || "—"}</div>
+                      {r.companyName && (
+                        <span
+                          className={`mt-1 inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            r.isPartnerReservation
+                              ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          }`}
+                        >
+                          {r.isPartnerReservation
+                            ? isRtl
+                              ? `شركة محلية: ${r.companyName}`
+                              : `Local: ${r.companyName}`
+                            : isRtl
+                              ? `الشركة الأم: ${r.companyName}`
+                              : `Main: ${r.companyName}`}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2.5 font-mono text-[11px] text-revix-secondary whitespace-nowrap">
                       {r.pickupDate} → {r.returnDate}
                       <div className="text-[10px] text-revix-muted">

@@ -5,7 +5,9 @@ import { Link, useRouter } from "@/i18n/navigation";
 import {
   useCancelRentalContractMutation,
   useGetRentalContractDetailsQuery,
+  useListContractExtensionsQuery,
   type ContractAuditLogDto,
+  type ContractVoucherDto,
   type ContractVoucherType,
   type RentalContractDto,
 } from "@/store/api/fleetApi";
@@ -14,7 +16,12 @@ import { Button } from "@/components/ui/Button";
 import { RevixIcon } from "@/components/ui/RevixIcons";
 import { SmartBackButton } from "@/components/ui/SmartBackButton";
 import { SectionCard } from "@/components/ui/SectionCard";
-import { DetailTileGrid } from "@/components/shared/workspace";
+import { DataTable } from "@/components/ui/DataTable";
+import { TableEmptyRow } from "@/components/ui/EmptyState";
+import {
+  DetailTileGrid,
+  StudioModal,
+} from "@/components/shared/workspace";
 import { ResourceFeedback } from "@/components/shared/ResourceFeedback";
 import {
   customerHref,
@@ -26,7 +33,10 @@ import { formatCompanyDateTime } from "@/lib/date/companyDate";
 import { CompleteContractModal } from "./CompleteContractModal";
 import { ExtendContractForm, ExtendContractModal } from "./ExtendContractModal";
 import { RentalContractPrintModal } from "./RentalContractPrintModal";
-import { ContractVoucherModal } from "./vouchers/ContractVoucherModal";
+import {
+  ContractVoucherModal,
+  DirectVoucherPrinter,
+} from "./vouchers/ContractVoucherModal";
 import { ActivityTimeline } from "./ActivityTimeline";
 import {
   PAYMENT_METHOD_LABELS,
@@ -160,6 +170,8 @@ export function RentalContractDetailPage({
   const router = useRouter();
   const { data, isLoading, isFetching, error, refetch } =
     useGetRentalContractDetailsQuery(contractId);
+  const { data: extData } = useListContractExtensionsQuery(contractId);
+  const extensions = extData?.data ?? [];
 
   const [cancelContract, { isLoading: isCancelling }] =
     useCancelRentalContractMutation();
@@ -174,9 +186,12 @@ export function RentalContractDetailPage({
     contract: RentalContractDto;
     type: ContractVoucherType;
   } | null>(null);
+  const [printingVoucher, setPrintingVoucher] =
+    useState<ContractVoucherDto | null>(null);
+  const [viewingVoucher, setViewingVoucher] =
+    useState<ContractVoucherDto | null>(null);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
-  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<
     "contract" | "customer" | "vehicle" | "financials" | "extension" | "activity"
   >("contract");
@@ -263,101 +278,6 @@ export function RentalContractDetailPage({
           </div>
         </div>
 
-        {/* Compact Action Bar: Print + Return (if active) + More Menu */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => setPrintingContract(contract)}
-            className="!min-h-0 h-9 rounded-xl px-3.5 py-0 text-xs"
-          >
-            <RevixIcon name="file-text" size={14} />
-            <span>{isRtl ? "طباعة / توقيع" : "Print / Sign"}</span>
-          </Button>
-
-          {contract.status === "active" && (
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => setCompletingContract(contract)}
-              className="!min-h-0 h-9 rounded-xl px-4 py-0 text-xs"
-            >
-              <span>{isRtl ? "استلام وإغلاق" : "Return & Close"}</span>
-            </Button>
-          )}
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setActionsMenuOpen((v) => !v)}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50"
-            >
-              <span>{isRtl ? "السندات والمزيد" : "Vouchers & More"}</span>
-              <RevixIcon name="chevron-down" size={14} />
-            </button>
-
-            {actionsMenuOpen && (
-              <div
-                onMouseLeave={() => setActionsMenuOpen(false)}
-                className={`absolute top-full z-30 mt-1.5 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 text-xs shadow-xl ${
-                  isRtl ? "left-0" : "right-0"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActionsMenuOpen(false);
-                    setVoucherModal({ contract, type: "receipt" });
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2 text-start font-medium text-emerald-800 hover:bg-emerald-50/70"
-                >
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                  <span>{isRtl ? "سند قبض" : "Receipt Voucher"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActionsMenuOpen(false);
-                    setVoucherModal({ contract, type: "payment" });
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2 text-start font-medium text-amber-800 hover:bg-amber-50/70"
-                >
-                  <span className="h-2 w-2 rounded-full bg-amber-500" />
-                  <span>{isRtl ? "سند دفع" : "Payment Voucher"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActionsMenuOpen(false);
-                    setVoucherModal({ contract, type: "refund" });
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2 text-start font-medium text-rose-700 hover:bg-rose-50/70"
-                >
-                  <span className="h-2 w-2 rounded-full bg-rose-500" />
-                  <span>{isRtl ? "سند مرتجع" : "Refund Voucher"}</span>
-                </button>
-
-                {contract.status !== "cancelled" && (
-                  <>
-                    <div className="my-1 border-t border-slate-100" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActionsMenuOpen(false);
-                        setCancelError(null);
-                        setIsCancelOpen(true);
-                      }}
-                      className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2 text-start font-semibold text-rose-600 hover:bg-rose-50"
-                    >
-                      <RevixIcon name="x" size={14} />
-                      <span>{isRtl ? "إلغاء العقد" : "Cancel Contract"}</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
       </div>
 
       {/* Page Tabs */}
@@ -380,7 +300,7 @@ export function RentalContractDetailPage({
           },
           {
             id: "financials" as const,
-            label: isRtl ? "المالية" : "Financials",
+            label: isRtl ? "المبالغ المدفوعة" : "Paid Amount",
             count: vouchers.length,
           },
           {
@@ -424,7 +344,45 @@ export function RentalContractDetailPage({
 
       {activeTab === "contract" && (
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
-          <SectionCard title={isRtl ? "بيانات العقد والموظف المسؤول" : "Contract & Staff Summary"}>
+          <SectionCard
+            title={isRtl ? "بيانات العقد والموظف المسؤول" : "Contract & Staff Summary"}
+            rightSlot={
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setPrintingContract(contract)}
+                  className="!min-h-0 h-8 rounded-lg px-3 py-0 text-xs"
+                >
+                  <RevixIcon name="file-text" size={13} />
+                  <span>{isRtl ? "طباعة / توقيع" : "Print / Sign"}</span>
+                </Button>
+                {contract.status === "active" && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => setCompletingContract(contract)}
+                    className="!min-h-0 h-8 rounded-lg px-3 py-0 text-xs"
+                  >
+                    <span>{isRtl ? "استلام وإغلاق" : "Return & Close"}</span>
+                  </Button>
+                )}
+                {contract.status !== "cancelled" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelError(null);
+                      setIsCancelOpen(true);
+                    }}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <RevixIcon name="x" size={13} />
+                    <span>{isRtl ? "إلغاء العقد" : "Cancel Contract"}</span>
+                  </button>
+                )}
+              </div>
+            }
+          >
             <DetailTileGrid
               columns={3}
               items={[
@@ -457,6 +415,15 @@ export function RentalContractDetailPage({
                   ),
                 },
                 {
+                  label: isRtl ? "حد الكيلومتر اليومي" : "Daily KM Limit",
+                  value:
+                    contract.vehicleDailyKmLimit != null
+                      ? `${Number(contract.vehicleDailyKmLimit).toLocaleString()} km`
+                      : isRtl
+                        ? "مفتوح"
+                        : "Unlimited",
+                },
+                {
                   label: isRtl ? "الموظف منشئ العقد" : "Created by Employee",
                   value: contract.createdByUserName || "—",
                 },
@@ -483,36 +450,6 @@ export function RentalContractDetailPage({
               </div>
             )}
           </SectionCard>
-
-          {(contract.secondDriverName || contract.sponsorName) && (
-            <SectionCard title={isRtl ? "السائق الإضافي والضامن" : "Second Driver & Sponsor"}>
-              <DetailTileGrid
-                columns={3}
-                items={[
-                  {
-                    label: isRtl ? "السائق الثاني" : "Second Driver",
-                    value: contract.secondDriverName || "—",
-                  },
-                  {
-                    label: isRtl ? "رخصة السائق الثاني" : "Second Driver License",
-                    value: contract.secondDriverLicenseNo || "—",
-                  },
-                  {
-                    label: isRtl ? "اسم الضامن" : "Sponsor Name",
-                    value: contract.sponsorName || "—",
-                  },
-                  {
-                    label: isRtl ? "هوية الضامن" : "Sponsor National ID",
-                    value: contract.sponsorNationalId || "—",
-                  },
-                  {
-                    label: isRtl ? "هاتف الضامن" : "Sponsor Phone",
-                    value: contract.sponsorPhone || "—",
-                  },
-                ]}
-              />
-            </SectionCard>
-          )}
 
           {(contract.status === "completed" || contract.returnContractImageUrl) && (
             <SectionCard title={isRtl ? "بيانات الاستلام والإغلاق" : "Return & Handover Summary"}>
@@ -571,7 +508,7 @@ export function RentalContractDetailPage({
       )}
 
       {activeTab === "customer" && (
-        <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
           <SectionCard
             title={isRtl ? "بيانات العميل" : "Customer Details"}
             rightSlot={
@@ -622,13 +559,15 @@ export function RentalContractDetailPage({
                   label: isRtl ? "الهوية / الرقم المدني" : "National ID",
                   value: (
                     <span className="font-mono" dir="ltr">
-                      {contract.customerNationalId
-                        ? `${contract.customerNationalId}${
-                            contract.customerNationalIdExpiry
-                              ? ` (${contract.customerNationalIdExpiry})`
-                              : ""
-                          }`
-                        : "—"}
+                      {contract.customerNationalId || "—"}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "تاريخ انتهاء الهوية" : "ID Expiry Date",
+                  value: (
+                    <span className="font-mono" dir="ltr">
+                      {contract.customerNationalIdExpiry || "—"}
                     </span>
                   ),
                 },
@@ -636,13 +575,15 @@ export function RentalContractDetailPage({
                   label: isRtl ? "رقم الرخصة" : "Driver License",
                   value: (
                     <span className="font-mono" dir="ltr">
-                      {contract.customerDriverLicenseNo
-                        ? `${contract.customerDriverLicenseNo}${
-                            contract.customerLicenseExpiry
-                              ? ` (${contract.customerLicenseExpiry})`
-                              : ""
-                          }`
-                        : "—"}
+                      {contract.customerDriverLicenseNo || "—"}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "تاريخ انتهاء الرخصة" : "Driver License Expiry",
+                  value: (
+                    <span className="font-mono" dir="ltr">
+                      {contract.customerLicenseExpiry || "—"}
                     </span>
                   ),
                 },
@@ -657,6 +598,86 @@ export function RentalContractDetailPage({
               ]}
             />
           </SectionCard>
+
+          {(contract.secondDriverName ||
+            contract.secondDriverLicenseNo ||
+            contract.secondDriverNationalId) && (
+            <SectionCard title={isRtl ? "بيانات السائق الإضافي" : "Second Driver Details"}>
+              <DetailTileGrid
+                columns={3}
+                items={[
+                  {
+                    label: isRtl ? "السائق الثاني / الإضافي" : "Second / Additional Driver",
+                    value: contract.secondDriverName || "—",
+                  },
+                  {
+                    label: isRtl ? "رخصة السائق الثاني" : "Second Driver License",
+                    value: (
+                      <span className="font-mono" dir="ltr">
+                        {contract.secondDriverLicenseNo || "—"}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: isRtl ? "انتهاء رخصة السائق الثاني" : "2nd Driver License Expiry",
+                    value: (
+                      <span className="font-mono" dir="ltr">
+                        {contract.secondDriverLicenseExpiry || "—"}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: isRtl ? "هوية السائق الثاني" : "Second Driver ID",
+                    value: (
+                      <span className="font-mono" dir="ltr">
+                        {contract.secondDriverNationalId || "—"}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: isRtl ? "انتهاء بطاقة السائق الثاني" : "2nd Driver ID Expiry",
+                    value: (
+                      <span className="font-mono" dir="ltr">
+                        {contract.secondDriverNationalIdExpiry || "—"}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </SectionCard>
+          )}
+
+          {(contract.sponsorName ||
+            contract.sponsorNationalId ||
+            contract.sponsorPhone) && (
+            <SectionCard title={isRtl ? "بيانات الكفيل / الضامن" : "Sponsor Details"}>
+              <DetailTileGrid
+                columns={3}
+                items={[
+                  {
+                    label: isRtl ? "اسم الكفيل" : "Sponsor Name",
+                    value: contract.sponsorName || "—",
+                  },
+                  {
+                    label: isRtl ? "هوية الكفيل" : "Sponsor National ID",
+                    value: (
+                      <span className="font-mono" dir="ltr">
+                        {contract.sponsorNationalId || "—"}
+                      </span>
+                    ),
+                  },
+                  {
+                    label: isRtl ? "هاتف الكفيل" : "Sponsor Phone",
+                    value: (
+                      <span className="font-mono" dir="ltr">
+                        {contract.sponsorPhone || "—"}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </SectionCard>
+          )}
         </div>
       )}
 
@@ -689,6 +710,15 @@ export function RentalContractDetailPage({
                   ),
                 },
                 {
+                  label: isRtl ? "فاريانت السيارة" : "Vehicle Variant",
+                  value:
+                    [contract.vehicleMake, contract.vehicleModel, contract.vehicleModelYear]
+                      .filter(Boolean)
+                      .join(" ") ||
+                    contract.vehicleName ||
+                    "—",
+                },
+                {
                   label: isRtl ? "رقم اللوحة" : "Plate Number",
                   value: (
                     <span className="font-mono" dir="ltr">
@@ -709,8 +739,16 @@ export function RentalContractDetailPage({
                   value: contract.vehicleColor || "—",
                 },
                 {
-                  label: isRtl ? "الفئة" : "Category",
+                  label: isRtl ? "الشكل (Body Style)" : "Body Style",
                   value: contract.vehicleCategory || "—",
+                },
+                {
+                  label: "SIPP",
+                  value: (
+                    <span className="font-mono" dir="ltr">
+                      {contract.vehicleSippCode || "—"}
+                    </span>
+                  ),
                 },
                 {
                   label: isRtl ? "عداد الخروج" : "Pickup Odometer",
@@ -729,15 +767,6 @@ export function RentalContractDetailPage({
                         : "—"}
                     </span>
                   ),
-                },
-                {
-                  label: isRtl ? "حد الكيلومتر اليومي" : "Daily KM Limit",
-                  value:
-                    contract.vehicleDailyKmLimit != null
-                      ? `${Number(contract.vehicleDailyKmLimit).toLocaleString()} km`
-                      : isRtl
-                        ? "مفتوح"
-                        : "Unlimited",
                 },
                 {
                   label: isRtl ? "شركة التأمين" : "Insurance",
@@ -787,10 +816,17 @@ export function RentalContractDetailPage({
                 ),
               },
               {
-                label: isRtl ? "إيجار اليوم / الديبوزت" : "Daily Rate / Deposit",
+                label: isRtl ? "إيجار اليوم" : "Daily Rate",
                 value: (
                   <span className="font-mono font-bold" dir="ltr">
-                    {Number(contract.dailyRate || 0).toLocaleString()} /{" "}
+                    {Number(contract.dailyRate || 0).toLocaleString()} {currency}
+                  </span>
+                ),
+              },
+              {
+                label: isRtl ? "الديبوزت" : "Deposit",
+                value: (
+                  <span className="font-mono font-bold" dir="ltr">
                     {Number(contract.depositAmount || 0).toLocaleString()} {currency}
                   </span>
                 ),
@@ -814,12 +850,12 @@ export function RentalContractDetailPage({
             ]}
           />
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-3.5">
-              <h2 className="text-sm font-bold text-slate-900">
+          <div className="overflow-hidden rounded-xl border border-revix-border bg-revix-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-revix-border bg-revix-surface/50 px-4 py-3">
+              <h2 className="text-sm font-bold text-revix-dark">
                 {isRtl
-                  ? `السندات المالية (${vouchers.length})`
-                  : `Financial Vouchers (${vouchers.length})`}
+                  ? `المبالغ المدفوعة (${vouchers.length})`
+                  : `Paid Amount (${vouchers.length})`}
               </h2>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
@@ -833,14 +869,6 @@ export function RentalContractDetailPage({
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => setVoucherModal({ contract, type: "payment" })}
-                  className="h-8 text-xs"
-                >
-                  {isRtl ? "+ سند دفع" : "+ Payment"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
                   onClick={() => setVoucherModal({ contract, type: "refund" })}
                   className="h-8 text-xs"
                 >
@@ -849,51 +877,113 @@ export function RentalContractDetailPage({
               </div>
             </div>
 
-            {vouchers.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500">
-                {isRtl ? "لا توجد سندات مسجلة لهذا العقد بعد." : "No vouchers recorded yet."}
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 px-5">
-                {vouchers.map((v) => {
-                  const vMeta = VOUCHER_TYPE_META[v.voucherType];
-                  const pm = PAYMENT_METHOD_LABELS[v.paymentMethod];
-                  return (
-                    <div
-                      key={v.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-xs"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-sm font-bold text-rose-600">
-                            {v.voucherNumber}
-                          </span>
+            <DataTable className="w-full text-start text-xs">
+              <thead>
+                <tr className="border-b border-revix-border bg-revix-surface/70 text-[11px] font-semibold text-revix-secondary">
+                  <th className="px-3.5 py-2.5 text-start">
+                    {isRtl ? "الرقم" : "Receipt #"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "النوع" : "Type"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "المبلغ" : "Amount"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "طريقة الدفع" : "Method"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "البيان" : "Purpose"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "التاريخ" : "Date"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "الموظف" : "Employee"}
+                  </th>
+                  <th className="px-3.5 py-2.5 text-end">
+                    {isRtl ? "إجراء" : "Action"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-revix-border/60">
+                {vouchers.length === 0 ? (
+                  <TableEmptyRow
+                    colSpan={8}
+                    title={isRtl ? "لا توجد دفعات مسجلة" : "No payments recorded"}
+                    description={
+                      isRtl
+                        ? "أضف سند قبض أو مرتجع لتسجيل الدفعات على هذا العقد."
+                        : "Add a receipt or refund to record payments on this contract."
+                    }
+                  />
+                ) : (
+                  vouchers.map((v) => {
+                    const vMeta = VOUCHER_TYPE_META[v.voucherType];
+                    const pm = PAYMENT_METHOD_LABELS[v.paymentMethod];
+                    const cleanTypeLabel = isRtl
+                      ? vMeta.ar
+                      : vMeta.en.replace(/\s*VOUCHER/i, "");
+                    const methodExtra = [
+                      v.referenceNo ? `${isRtl ? "مرجع:" : "Ref:"} ${v.referenceNo}` : "",
+                      v.bankName || "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
+                    return (
+                      <tr key={v.id} className="hover:bg-revix-surface/35">
+                        <td className="px-3.5 py-2.5 font-medium text-revix-primary tabular-nums whitespace-nowrap" dir="ltr">
+                          {v.voucherNumber.replace(/^RV-/i, "REC-").replace(/^RF-/i, "REF-")}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
                           <span
-                            className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-semibold ${vMeta.badgeCls}`}
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${vMeta.badgeCls}`}
                           >
-                            {isRtl ? vMeta.ar : vMeta.en}
+                            {cleanTypeLabel}
                           </span>
-                          <span className="font-mono text-sm font-extrabold text-slate-900" dir="ltr">
-                            {v.amount.toLocaleString()} {v.currencyCode}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-600">
-                          {isRtl ? pm.ar : pm.en} • {v.paymentDate}
-                          {v.referenceNo ? ` • ${isRtl ? "مرجع:" : "Ref:"} ${v.referenceNo}` : ""}
-                          {v.bankName ? ` • ${v.bankName}` : ""}
-                          {v.createdByUserName
-                            ? ` • ${isRtl ? "بواسطة:" : "By:"} ${v.createdByUserName}`
-                            : ""}
-                        </div>
-                        {v.description && (
-                          <div className="text-[11px] text-slate-500">{v.description}</div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                        </td>
+                        <td className="px-3 py-2.5 font-medium text-revix-dark tabular-nums whitespace-nowrap" dir="ltr">
+                          {v.amount.toLocaleString()} {v.currencyCode}
+                        </td>
+                        <td className="px-3 py-2.5 font-medium text-revix-dark">
+                          {isRtl ? pm.ar : pm.en}
+                        </td>
+                        <td className="px-3 py-2.5 font-medium text-revix-secondary whitespace-nowrap">
+                          {v.description ? v.description.split(" — ")[0] : "—"}
+                        </td>
+                        <td className="px-3 py-2.5 font-medium text-revix-secondary tabular-nums whitespace-nowrap" dir="ltr">
+                          {v.paymentDate}
+                        </td>
+                        <td className="px-3 py-2.5 font-medium text-revix-dark whitespace-nowrap">
+                          {v.createdByUserName || "—"}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-end whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() => setViewingVoucher(v)}
+                              className="!min-h-0 h-8 rounded-lg px-2.5 py-0 text-[11px]"
+                            >
+                              <span>{isRtl ? "التفاصيل" : "Details"}</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              onClick={() => setPrintingVoucher(v)}
+                              className="!min-h-0 h-8 rounded-lg px-3 py-0 text-[11px]"
+                            >
+                              <RevixIcon name="file-text" size={13} />
+                              <span>{isRtl ? "طباعة" : "Print"}</span>
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </DataTable>
           </div>
         </div>
       )}
@@ -916,6 +1006,83 @@ export function RentalContractDetailPage({
               </p>
             )}
           </SectionCard>
+
+          <div className="overflow-hidden rounded-xl border border-revix-border bg-revix-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-revix-border bg-revix-surface/50 px-4 py-3">
+              <h2 className="text-sm font-bold text-revix-dark">
+                {isRtl
+                  ? `سجل التمديدات (${extensions.length})`
+                  : `Extension History (${extensions.length})`}
+              </h2>
+            </div>
+
+            <DataTable className="w-full text-start text-xs">
+              <thead>
+                <tr className="border-b border-revix-border bg-revix-surface/70 text-[11px] font-semibold text-revix-secondary">
+                  <th className="px-3.5 py-2.5 text-start">
+                    {isRtl ? "رقم التمديد" : "Extension #"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "بداية التمديد" : "Start Date"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "المدة" : "Days"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "نهاية التمديد" : "End Date"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "القيمة" : "Cost"}
+                  </th>
+                  <th className="px-3 py-2.5 text-start">
+                    {isRtl ? "الموظف" : "Employee"}
+                  </th>
+                  <th className="px-3.5 py-2.5 text-start">
+                    {isRtl ? "ملاحظات" : "Notes"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-revix-border/60">
+                {extensions.length === 0 ? (
+                  <TableEmptyRow
+                    colSpan={7}
+                    title={isRtl ? "لا توجد تمديدات مسجلة" : "No extensions recorded"}
+                    description={
+                      isRtl
+                        ? "استخدم النموذج أعلاه لتمديد مدة العقد وتسجيله هنا."
+                        : "Use the form above to extend the contract period."
+                    }
+                  />
+                ) : (
+                  extensions.map((ext) => (
+                    <tr key={ext.id} className="hover:bg-revix-surface/35">
+                      <td className="px-3.5 py-2.5 font-medium text-revix-primary tabular-nums whitespace-nowrap" dir="ltr">
+                        EX-{String(ext.extensionNumber).padStart(2, "0")}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-revix-secondary tabular-nums whitespace-nowrap" dir="ltr">
+                        {ext.startDate}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-revix-dark tabular-nums whitespace-nowrap">
+                        {ext.addedDays} {isRtl ? "يوم" : ext.addedDays === 1 ? "day" : "days"}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-revix-dark tabular-nums whitespace-nowrap" dir="ltr">
+                        {ext.endDate}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-emerald-700 tabular-nums whitespace-nowrap" dir="ltr">
+                        +{Number(ext.extensionCost || 0).toLocaleString()} {currency}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium text-revix-dark whitespace-nowrap">
+                        {ext.createdByUserName || "—"}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-medium text-revix-secondary">
+                        {ext.notes || "—"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </DataTable>
+          </div>
         </div>
       )}
 
@@ -960,6 +1127,145 @@ export function RentalContractDetailPage({
         isRtl={isRtl}
         onClose={() => setVoucherModal(null)}
       />
+
+      <DirectVoucherPrinter
+        voucher={printingVoucher}
+        contract={contract}
+        isRtl={isRtl}
+        onDone={() => setPrintingVoucher(null)}
+      />
+
+      <StudioModal
+        isOpen={Boolean(viewingVoucher)}
+        onClose={() => setViewingVoucher(null)}
+        maxWidthClass="max-w-lg"
+        title={
+          viewingVoucher
+            ? `${viewingVoucher.voucherNumber.replace(/^RV-/i, "REC-").replace(/^RF-/i, "REF-")} — ${
+                isRtl ? "تفاصيل الدفعة" : "Payment Details"
+              }`
+            : ""
+        }
+      >
+        {viewingVoucher && (
+          <div className="space-y-4" dir={isRtl ? "rtl" : "ltr"}>
+            <DetailTileGrid
+              columns={2}
+              items={[
+                {
+                  label: isRtl ? "الرقم" : "Receipt #",
+                  value: (
+                    <span className="font-mono font-bold text-revix-primary" dir="ltr">
+                      {viewingVoucher.voucherNumber.replace(/^RV-/i, "REC-").replace(/^RF-/i, "REF-")}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "المبلغ" : "Amount",
+                  value: (
+                    <span className="font-mono font-extrabold" dir="ltr">
+                      {viewingVoucher.amount.toLocaleString()} {viewingVoucher.currencyCode}
+                    </span>
+                  ),
+                },
+                {
+                  label: isRtl ? "طريقة الدفع" : "Payment Method",
+                  value: isRtl
+                    ? PAYMENT_METHOD_LABELS[viewingVoucher.paymentMethod].ar
+                    : PAYMENT_METHOD_LABELS[viewingVoucher.paymentMethod].en,
+                },
+                {
+                  label: isRtl ? "التاريخ" : "Date",
+                  value: (
+                    <span className="font-mono" dir="ltr">
+                      {viewingVoucher.paymentDate}
+                    </span>
+                  ),
+                },
+                ...(viewingVoucher.paymentMethod !== "cash"
+                  ? [
+                      {
+                        label:
+                          viewingVoucher.paymentMethod === "knet"
+                            ? isRtl
+                              ? "رقم التفويض / المرجع"
+                              : "Auth / Track Ref No."
+                            : viewingVoucher.paymentMethod === "link"
+                              ? isRtl
+                                ? "رقم المعاملة / المرجع"
+                                : "Transaction / Link Ref No."
+                              : viewingVoucher.paymentMethod === "bank_transfer"
+                                ? isRtl
+                                  ? "رقم الحوالة البنكية"
+                                  : "Transfer Ref No."
+                                : isRtl
+                                  ? "رقم الشيك"
+                                  : "Cheque No.",
+                        value: (
+                          <span className="font-mono" dir="ltr">
+                            {viewingVoucher.referenceNo || "—"}
+                          </span>
+                        ),
+                      },
+                      ...(viewingVoucher.paymentMethod === "knet" ||
+                      viewingVoucher.paymentMethod === "bank_transfer" ||
+                      viewingVoucher.paymentMethod === "cheque"
+                        ? [
+                            {
+                              label:
+                                viewingVoucher.paymentMethod === "knet"
+                                  ? isRtl
+                                    ? "البنك / جهاز الدفع"
+                                    : "Bank / POS Terminal"
+                                  : viewingVoucher.paymentMethod === "bank_transfer"
+                                    ? isRtl
+                                      ? "اسم البنك"
+                                      : "Bank Name"
+                                    : isRtl
+                                      ? "البنك المسحوب عليه"
+                                      : "Issuing Bank",
+                              value: viewingVoucher.bankName || "—",
+                            },
+                          ]
+                        : []),
+                    ]
+                  : []),
+                {
+                  label: isRtl ? "البيان" : "Purpose",
+                  value: viewingVoucher.description
+                    ? viewingVoucher.description.split(" — ")[0]
+                    : "—",
+                },
+                {
+                  label: isRtl ? "الموظف" : "Employee",
+                  value: viewingVoucher.createdByUserName || "—",
+                },
+              ]}
+            />
+            <div className="flex justify-end gap-2 border-t border-revix-border pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setViewingVoucher(null)}
+              >
+                {isRtl ? "إغلاق" : "Close"}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  const target = viewingVoucher;
+                  setViewingVoucher(null);
+                  setPrintingVoucher(target);
+                }}
+              >
+                <RevixIcon name="file-text" size={14} />
+                <span>{isRtl ? "طباعة" : "Print"}</span>
+              </Button>
+            </div>
+          </div>
+        )}
+      </StudioModal>
 
       {isCancelOpen && (
         <div

@@ -141,6 +141,55 @@ export const SUPPORTED_COUNTRIES: readonly CountryMetadata[] = [
     defaultTimezone: "Africa/Khartoum",
   },
   {
+    code: "SY",
+    nameEn: "Syria",
+    nameAr: "سوريا",
+    currencyCode: "SYP",
+    defaultTimezone: "Asia/Damascus",
+  },
+  {
+    code: "YE",
+    nameEn: "Yemen",
+    nameAr: "اليمن",
+    currencyCode: "YER",
+    defaultTimezone: "Asia/Aden",
+  },
+  {
+    code: "PS",
+    nameEn: "Palestine",
+    nameAr: "فلسطين",
+    currencyCode: "ILS",
+    defaultTimezone: "Asia/Gaza",
+  },
+  {
+    code: "MR",
+    nameEn: "Mauritania",
+    nameAr: "موريتانيا",
+    currencyCode: "MRU",
+    defaultTimezone: "Africa/Nouakchott",
+  },
+  {
+    code: "DJ",
+    nameEn: "Djibouti",
+    nameAr: "جيبوتي",
+    currencyCode: "DJF",
+    defaultTimezone: "Africa/Djibouti",
+  },
+  {
+    code: "SO",
+    nameEn: "Somalia",
+    nameAr: "الصومال",
+    currencyCode: "SOS",
+    defaultTimezone: "Africa/Mogadishu",
+  },
+  {
+    code: "KM",
+    nameEn: "Comoros",
+    nameAr: "جزر القمر",
+    currencyCode: "KMF",
+    defaultTimezone: "Indian/Comoro",
+  },
+  {
     code: "FR",
     nameEn: "France",
     nameAr: "فرنسا",
@@ -340,6 +389,36 @@ export const CITIES_BY_COUNTRY: Record<string, readonly CityMetadata[]> = {
     { value: "Khartoum", nameEn: "Khartoum", nameAr: "الخرطوم" },
     { value: "Port Sudan", nameEn: "Port Sudan", nameAr: "بورتسودان" },
   ],
+  SY: [
+    { value: "Damascus", nameEn: "Damascus", nameAr: "دمشق" },
+    { value: "Aleppo", nameEn: "Aleppo", nameAr: "حلب" },
+    { value: "Latakia", nameEn: "Latakia", nameAr: "اللاذقية" },
+  ],
+  YE: [
+    { value: "Sanaa", nameEn: "Sanaa", nameAr: "صنعاء" },
+    { value: "Aden", nameEn: "Aden", nameAr: "عدن" },
+    { value: "Mukalla", nameEn: "Mukalla", nameAr: "المكلا" },
+  ],
+  PS: [
+    { value: "Ramallah", nameEn: "Ramallah", nameAr: "رام الله" },
+    { value: "Gaza", nameEn: "Gaza", nameAr: "غزة" },
+    { value: "Nablus", nameEn: "Nablus", nameAr: "نابلس" },
+    { value: "Bethlehem", nameEn: "Bethlehem", nameAr: "بيت لحم" },
+  ],
+  MR: [
+    { value: "Nouakchott", nameEn: "Nouakchott", nameAr: "نواكشوط" },
+    { value: "Nouadhibou", nameEn: "Nouadhibou", nameAr: "نواذيبو" },
+  ],
+  DJ: [
+    { value: "Djibouti", nameEn: "Djibouti", nameAr: "جيبوتي" },
+  ],
+  SO: [
+    { value: "Mogadishu", nameEn: "Mogadishu", nameAr: "مقديشو" },
+    { value: "Hargeisa", nameEn: "Hargeisa", nameAr: "هرجيسا" },
+  ],
+  KM: [
+    { value: "Moroni", nameEn: "Moroni", nameAr: "موروني" },
+  ],
   FR: [
     { value: "Paris", nameEn: "Paris", nameAr: "باريس" },
     { value: "Lyon", nameEn: "Lyon", nameAr: "ليون" },
@@ -381,18 +460,18 @@ export function resolveCurrencyForCountry(countryCode: string): string {
 }
 
 const CITY_CODE_MAP: Record<string, string> = {
-  // Egypt
+  // Egypt (EG)
   cairo: "CAI",
   "al qahirah": "CAI",
   "el qahirah": "CAI",
   "القاهرة": "CAI",
   "قاهرة": "CAI",
-  alexandria: "ALY",
-  alex: "ALY",
-  "الإسكندرية": "ALY",
-  "الاسكندرية": "ALY",
-  giza: "GIZ",
-  "الجيزة": "GIZ",
+  giza: "SPX",
+  "الجيزة": "SPX",
+  alexandria: "HBE",
+  alex: "HBE",
+  "الإسكندرية": "HBE",
+  "الاسكندرية": "HBE",
   "sharm el sheikh": "SSH",
   sharm: "SSH",
   "شرم الشيخ": "SSH",
@@ -402,25 +481,47 @@ const CITY_CODE_MAP: Record<string, string> = {
   "الأقصر": "LXR",
   aswan: "ASW",
   "أسوان": "ASW",
+  "red sea": "HRG",
+  "south sinai": "SSH",
+  "north sinai": "AAC",
+  matrouh: "MUH",
+  "marsa matrouh": "MUH",
+  "مرسى مطروح": "MUH",
+  "marsa alam": "RMF",
+  "مرسى علم": "RMF",
+  "el alamein": "DBB",
+  "العلمين": "DBB",
+  sohag: "HMB",
+  "سوهاج": "HMB",
+  assiut: "ATZ",
+  asyut: "ATZ",
+  "أسيوط": "ATZ",
+  gharbia: "TNT",
+  tanta: "TNT",
+  "طنطا": "TNT",
+  dakahlia: "MNS",
   mansoura: "MNS",
   "المنصورة": "MNS",
-  tanta: "TAN",
-  "طنطا": "TAN",
+  sharqia: "ZAG",
+  zagazig: "ZAG",
+  qalyubia: "BNH",
+  monufia: "MNF",
+  beheira: "DMH",
+  "kafr el sheikh": "KFS",
+  damietta: "DMT",
+  "port said": "PSD",
+  "بورسعيد": "PSD",
+  ismailia: "ISM",
+  "الإسماعيلية": "ISM",
+  suez: "SUZ",
+  "السويس": "SUZ",
+  fayoum: "FYM",
+  "beni suef": "BNS",
+  minya: "MNY",
+  qena: "QNA",
+  "new valley": "UVL",
 
-  // Jordan
-  amman: "AMM",
-  "عمان": "AMM",
-  "عمّان": "AMM",
-  aqaba: "AQJ",
-  "العقبة": "AQJ",
-  "عقبة": "AQJ",
-  irbid: "IRB",
-  "إربد": "IRB",
-  "اربد": "IRB",
-  zarqa: "ZAR",
-  "الزرقاء": "ZAR",
-
-  // Saudi Arabia
+  // Saudi Arabia (SA)
   riyadh: "RUH",
   "الرياض": "RUH",
   "رياض": "RUH",
@@ -428,24 +529,45 @@ const CITY_CODE_MAP: Record<string, string> = {
   "جدة": "JED",
   dammam: "DMM",
   "الدمام": "DMM",
-  khobar: "KHB",
-  "الخبر": "KHB",
-  mecca: "MAK",
-  makkah: "MAK",
-  "مكة": "MAK",
-  "مكة المكرمة": "MAK",
+  khobar: "DHA",
+  dhahran: "DHA",
+  "الخبر": "DHA",
+  mecca: "MKH",
+  makkah: "MKH",
+  "مكة": "MKH",
+  "مكة المكرمة": "MKH",
   medina: "MED",
   madinah: "MED",
   "المدينة": "MED",
   "المدينة المنورة": "MED",
-  tabuk: "TUU",
-  "تبوك": "TUU",
   abha: "AHB",
   "أبها": "AHB",
+  tabuk: "TUU",
+  "تبوك": "TUU",
   taif: "TIF",
   "الطائف": "TIF",
+  qassim: "ELQ",
+  buraidah: "ELQ",
+  "القصيم": "ELQ",
+  hail: "HAS",
+  "حائل": "HAS",
+  jazan: "GIZ",
+  "جازان": "GIZ",
+  najran: "EAM",
+  "نجران": "EAM",
+  yanbu: "YNB",
+  "ينبع": "YNB",
+  jubail: "QJB",
+  "الجبيل": "QJB",
+  "al-ahsa": "HOF",
+  hofuf: "HOF",
+  "الأحساء": "HOF",
+  alula: "ULH",
+  "العلا": "ULH",
+  neom: "NUM",
+  "نيوم": "NUM",
 
-  // UAE
+  // UAE (AE)
   dubai: "DXB",
   "دبي": "DXB",
   "abu dhabi": "AUH",
@@ -456,71 +578,279 @@ const CITY_CODE_MAP: Record<string, string> = {
   "الشارقة": "SHJ",
   ajman: "AJM",
   "عجمان": "AJM",
+  "al ain": "AAN",
+  "العين": "AAN",
   "ras al khaimah": "RKT",
   "رأس الخيمة": "RKT",
-  fujairah: "FUJ",
-  "الفجيرة": "FUJ",
+  fujairah: "FJR",
+  "الفجيرة": "FJR",
+  "umm al quwain": "UAQ",
+  "أم القيوين": "UAQ",
 
-  // Kuwait
+  // Iraq (IQ)
+  baghdad: "BGW",
+  "بغداد": "BGW",
+  basra: "BSR",
+  "البصرة": "BSR",
+  erbil: "EBL",
+  "أربيل": "EBL",
+  sulaymaniyah: "ISU",
+  "السليمانية": "ISU",
+  najaf: "NJF",
+  "النجف": "NJF",
+  kirkuk: "KIK",
+  "كركوك": "KIK",
+  mosul: "OSM",
+  "الموصل": "OSM",
+  karbala: "KRB",
+  "كربلاء": "KRB",
+
+  // Qatar (QA)
+  doha: "DOH",
+  "الدوحة": "DOH",
+  "al wakrah": "WKR",
+  "الوكرة": "WKR",
+  "al khor": "KHR",
+  "الخور": "KHR",
+  alrayyan: "RYN",
+  "al rayyan": "RYN",
+  "الريان": "RYN",
+  lusail: "LSL",
+  "لوسيل": "LSL",
+
+  // Bahrain (BH)
+  manama: "BAH",
+  "المنامة": "BAH",
+  muharraq: "MUQ",
+  "المحرق": "MUQ",
+  riffa: "RIF",
+  "الرفاع": "RIF",
+
+  // Kuwait (KW)
   kuwait: "KWI",
   "kuwait city": "KWI",
   "الكويت": "KWI",
+  "مدينة الكويت": "KWI",
+  hawalli: "HWL",
+  "حولي": "HWL",
+  salmiya: "SLM",
+  "السالمية": "SLM",
+  ahmadi: "AHM",
+  "الأحمدي": "AHM",
 
-  // Qatar
-  doha: "DOH",
-  "الدوحة": "DOH",
-  alrayyan: "RAY",
-  "الريان": "RAY",
+  // Jordan (JO)
+  amman: "AMM",
+  "عمان": "AMM",
+  "عمّان": "AMM",
+  aqaba: "AQJ",
+  "العقبة": "AQJ",
+  "عقبة": "AQJ",
+  irbid: "IRB",
+  "إربد": "IRB",
+  "اربد": "IRB",
+  zarqa: "ZQA",
+  "الزرقاء": "ZQA",
 
-  // Bahrain
-  manama: "BAH",
-  "المنامة": "BAH",
-
-  // Oman
+  // Oman (OM)
   muscat: "MCT",
   "مسقط": "MCT",
   salalah: "SLL",
   "صلالة": "SLL",
+  sohar: "OHS",
+  "صحار": "OHS",
+  nizwa: "NZW",
+  "نزوى": "NZW",
+  duqm: "DQM",
+  "الدقم": "DQM",
 
-  // UK / US / DE / TR
+  // Morocco (MA)
+  casablanca: "CMN",
+  "الدار البيضاء": "CMN",
+  rabat: "RBA",
+  "الرباط": "RBA",
+  marrakesh: "RAK",
+  marrakech: "RAK",
+  "مراكش": "RAK",
+  tangier: "TNG",
+  "طنجة": "TNG",
+  agadir: "AGA",
+  "أكادير": "AGA",
+  fez: "FEZ",
+  "فاس": "FEZ",
+
+  // Tunisia (TN)
+  tunis: "TUN",
+  "تونس": "TUN",
+  sfax: "SFA",
+  "صفاقس": "SFA",
+  sousse: "QSO",
+  "سوسة": "QSO",
+  monastir: "MIR",
+  djerba: "DJE",
+
+  // Algeria (DZ)
+  algiers: "ALG",
+  "الجزائر": "ALG",
+  oran: "ORN",
+  "وهران": "ORN",
+  constantine: "CZL",
+  "قسنطينة": "CZL",
+  annaba: "AAE",
+
+  // Lebanon (LB)
+  beirut: "BEY",
+  "بيروت": "BEY",
+  tripoli: "KYE",
+  sidon: "SDN",
+  "صيدا": "SDN",
+
+  // Libya (LY)
+  benghazi: "BEN",
+  "بنغازي": "BEN",
+  misrata: "MRA",
+  "مصراتة": "MRA",
+
+  // Sudan (SD)
+  khartoum: "KRT",
+  "الخرطوم": "KRT",
+  "port sudan": "PZU",
+  "بورتسودان": "PZU",
+
+  // Syria (SY)
+  damascus: "DAM",
+  "دمشق": "DAM",
+  aleppo: "ALP",
+  "حلب": "ALP",
+  latakia: "LTK",
+  "اللاذقية": "LTK",
+
+  // Yemen (YE)
+  sanaa: "SAH",
+  "صنعاء": "SAH",
+  aden: "ADE",
+  "عدن": "ADE",
+  mukalla: "RIY",
+  "المكلا": "RIY",
+
+  // Palestine (PS)
+  ramallah: "RAM",
+  "رام الله": "RAM",
+  gaza: "GZA",
+  "غزة": "GZA",
+  nablus: "NBL",
+  "نابلس": "NBL",
+  bethlehem: "BTL",
+  "بيت لحم": "BTL",
+
+  // Mauritania (MR)
+  nouakchott: "NKC",
+  "نواكشوط": "NKC",
+  nouadhibou: "NDB",
+  "نواذيبو": "NDB",
+
+  // Djibouti (DJ)
+  djibouti: "JIB",
+  "جيبوتي": "JIB",
+
+  // Somalia (SO)
+  mogadishu: "MGQ",
+  "مقديشو": "MGQ",
+  hargeisa: "HGA",
+  "هرجيسا": "HGA",
+
+  // Comoros (KM)
+  moroni: "HAH",
+  "موروني": "HAH",
+
+  // UK / US / DE / TR / FR / IT / ES / CA
   london: "LON",
   "new york": "NYC",
   berlin: "BER",
   istanbul: "IST",
+  paris: "PAR",
+  rome: "ROM",
+  madrid: "MAD",
+  toronto: "YYZ",
 };
 
 /**
- * Derives a clean standard 3-letter city/country code for branches (e.g. CAI-01, AMM-01, RUH-01, DXB-01).
- * Never hardcodes HQ-01.
+ * Returns the standardized 3-letter IATA/city code for a city (e.g. CAI, RUH, DXB, AMM).
+ */
+export function getCityIataCode(
+  city: string | undefined,
+  countryCode: string | undefined,
+): string {
+  const normalizedCity = city?.trim().toLowerCase() ?? "";
+  const cc = countryCode?.trim().toUpperCase() || "BR";
+
+  // Disambiguate Tripoli between Lebanon (KYE) and Libya (TIP)
+  if ((normalizedCity === "tripoli" || normalizedCity === "طرابلس") && cc === "LY") {
+    return "TIP";
+  }
+
+  if (normalizedCity && CITY_CODE_MAP[normalizedCity]) {
+    return CITY_CODE_MAP[normalizedCity];
+  }
+
+  if (normalizedCity) {
+    for (const [key, code] of Object.entries(CITY_CODE_MAP)) {
+      if (normalizedCity.includes(key)) {
+        return code;
+      }
+    }
+
+    const latinLetters = normalizedCity.replace(/[^a-z]/g, "");
+    if (latinLetters.length >= 3) {
+      return latinLetters.slice(0, 3).toUpperCase();
+    }
+  }
+
+  return cc;
+}
+
+/**
+ * Derives a standardized branch code from the city IATA code.
+ * Uses pure IATA code (e.g. CAI, RUH, DXB) for the first branch (seq === 1),
+ * and appends -02, -03 only when seq > 1.
  */
 export function deriveBranchCode(
   city: string | undefined,
   countryCode: string | undefined,
   seq: number = 1,
 ): string {
-  const num = String(Math.max(1, seq)).padStart(2, "0");
-  const normalizedCity = city?.trim().toLowerCase() ?? "";
+  const baseCode = getCityIataCode(city, countryCode);
+  if (seq <= 1) {
+    return baseCode;
+  }
+  const num = String(seq).padStart(2, "0");
+  return `${baseCode}-${num}`;
+}
 
-  if (normalizedCity && CITY_CODE_MAP[normalizedCity]) {
-    return `${CITY_CODE_MAP[normalizedCity]}-${num}`;
+/**
+ * Resolves an automatic, read-only branch code for a company branch.
+ * Returns the standardized city IATA code (e.g. CAI) if unused in the same company,
+ * or CAI-02, CAI-03, etc. if that company already has another branch in the same city.
+ */
+export function resolveAutoBranchCode(
+  city: string | undefined,
+  countryCode: string | undefined,
+  existingBranchCodes: readonly string[] = [],
+  excludeCode?: string,
+): string {
+  const baseCode = getCityIataCode(city, countryCode);
+  const taken = new Set(
+    existingBranchCodes
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => c && c !== excludeCode?.trim().toUpperCase()),
+  );
+
+  if (!taken.has(baseCode)) {
+    return baseCode;
   }
 
-  // Check substring match (e.g., "Cairo Airport" -> "CAI")
-  if (normalizedCity) {
-    for (const [key, code] of Object.entries(CITY_CODE_MAP)) {
-      if (normalizedCity.includes(key)) {
-        return `${code}-${num}`;
-      }
-    }
-
-    // Try first 3 Latin letters
-    const latinLetters = normalizedCity.replace(/[^a-z]/g, "");
-    if (latinLetters.length >= 3) {
-      return `${latinLetters.slice(0, 3).toUpperCase()}-${num}`;
-    }
+  let seq = 2;
+  while (taken.has(`${baseCode}-${String(seq).padStart(2, "0")}`)) {
+    seq += 1;
   }
-
-  // Fallback to Country Code (e.g. EG-01, JO-01, SA-01, AE-01)
-  const cc = countryCode?.trim().toUpperCase() || "BR";
-  return `${cc}-${num}`;
+  return `${baseCode}-${String(seq).padStart(2, "0")}`;
 }

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { AuthDataStore } from "../../db/store.ts";
+import type { EmailDeliveryAdapter } from "../auth/emailDelivery.ts";
 import type { CompanyRecord, PartnerApiKeyRecord } from "../../db/contracts/workspace.ts";
 import type { FleetVehicleRecord } from "../../db/contracts/fleet.ts";
 import type { ReservationRecord } from "../../db/contracts/rentals.ts";
@@ -17,6 +18,14 @@ export class PartnerApiError extends Error {
   }
 }
 
+export interface PartnerBranchRef {
+  branchId: string;
+  ownerCompanyId: string;
+  country: string;
+  currency: string;
+  branchCode: string;
+}
+
 export interface PartnerLocationDto {
   id: string;
   code: string;
@@ -28,7 +37,183 @@ export interface PartnerLocationDto {
   type: string;
   category: string;
   companyName: string;
-  _ownerCompanyId: string;
+  _branchRefs: PartnerBranchRef[];
+}
+
+interface CanonicalCityMeta {
+  key: string;
+  code: string;
+  name: string;
+  nameAr: string;
+  city: string;
+}
+
+const CANONICAL_CITIES: Array<{ aliases: string[]; meta: CanonicalCityMeta }> = [
+  // Egypt (EG)
+  { aliases: ["cairo", "al qahirah", "el qahirah", "القاهرة", "القاهره", "مطار القاهرة"], meta: { key: "cairo", code: "CAI", name: "Cairo (CAI)", nameAr: "القاهرة (CAI)", city: "Cairo" } },
+  { aliases: ["giza", "الجيزة", "الجيزه"], meta: { key: "giza", code: "SPX", name: "Giza (SPX)", nameAr: "الجيزة (SPX)", city: "Giza" } },
+  { aliases: ["alexandria", "alex", "الإسكندرية", "الاسكندرية", "الاسكندريه"], meta: { key: "alexandria", code: "HBE", name: "Alexandria (HBE)", nameAr: "الإسكندرية (HBE)", city: "Alexandria" } },
+  { aliases: ["sharm el sheikh", "sharm el-sheikh", "sharm", "south sinai", "شرم الشيخ"], meta: { key: "sharm", code: "SSH", name: "Sharm El Sheikh (SSH)", nameAr: "شرم الشيخ (SSH)", city: "Sharm El Sheikh" } },
+  { aliases: ["hurghada", "red sea", "الغردقة", "الغردقه", "البحر الأحمر"], meta: { key: "hurghada", code: "HRG", name: "Hurghada (HRG)", nameAr: "الغردقة (HRG)", city: "Hurghada" } },
+  { aliases: ["luxor", "الأقصر", "الاقصر"], meta: { key: "luxor", code: "LXR", name: "Luxor (LXR)", nameAr: "الأقصر (LXR)", city: "Luxor" } },
+  { aliases: ["aswan", "أسوان", "اسوان"], meta: { key: "aswan", code: "ASW", name: "Aswan (ASW)", nameAr: "أسوان (ASW)", city: "Aswan" } },
+  { aliases: ["marsa alam", "مرسى علم"], meta: { key: "marsa alam", code: "RMF", name: "Marsa Alam (RMF)", nameAr: "مرسى علم (RMF)", city: "Marsa Alam" } },
+  { aliases: ["el alamein", "العلمين"], meta: { key: "el alamein", code: "DBB", name: "El Alamein (DBB)", nameAr: "العلمين (DBB)", city: "El Alamein" } },
+  { aliases: ["matrouh", "marsa matrouh", "مرسى مطروح", "مطروح"], meta: { key: "matrouh", code: "MUH", name: "Marsa Matrouh (MUH)", nameAr: "مرسى مطروح (MUH)", city: "Marsa Matrouh" } },
+  { aliases: ["sohag", "سوهاج"], meta: { key: "sohag", code: "HMB", name: "Sohag (HMB)", nameAr: "سوهاج (HMB)", city: "Sohag" } },
+  { aliases: ["assiut", "asyut", "أسيوط"], meta: { key: "assiut", code: "ATZ", name: "Assiut (ATZ)", nameAr: "أسيوط (ATZ)", city: "Assiut" } },
+  { aliases: ["gharbia", "tanta", "طنطا", "الغربية"], meta: { key: "gharbia", code: "TNT", name: "Tanta (TNT)", nameAr: "طنطا (TNT)", city: "Tanta" } },
+  { aliases: ["dakahlia", "mansoura", "المنصورة", "الدقهلية"], meta: { key: "dakahlia", code: "MNS", name: "Mansoura (MNS)", nameAr: "المنصورة (MNS)", city: "Mansoura" } },
+  { aliases: ["port said", "بورسعيد"], meta: { key: "port said", code: "PSD", name: "Port Said (PSD)", nameAr: "بورسعيد (PSD)", city: "Port Said" } },
+  { aliases: ["ismailia", "الإسماعيلية"], meta: { key: "ismailia", code: "ISM", name: "Ismailia (ISM)", nameAr: "الإسماعيلية (ISM)", city: "Ismailia" } },
+  { aliases: ["suez", "السويس"], meta: { key: "suez", code: "SUZ", name: "Suez (SUZ)", nameAr: "السويس (SUZ)", city: "Suez" } },
+
+  // Saudi Arabia (SA)
+  { aliases: ["riyadh", "الرياض"], meta: { key: "riyadh", code: "RUH", name: "Riyadh (RUH)", nameAr: "الرياض (RUH)", city: "Riyadh" } },
+  { aliases: ["jeddah", "جدة", "جده"], meta: { key: "jeddah", code: "JED", name: "Jeddah (JED)", nameAr: "جدة (JED)", city: "Jeddah" } },
+  { aliases: ["dammam", "الدمام"], meta: { key: "dammam", code: "DMM", name: "Dammam (DMM)", nameAr: "الدمام (DMM)", city: "Dammam" } },
+  { aliases: ["khobar", "dhahran", "الخبر", "الظهران"], meta: { key: "khobar", code: "DHA", name: "Khobar (DHA)", nameAr: "الخبر (DHA)", city: "Khobar" } },
+  { aliases: ["makkah", "mecca", "مكة", "مكة المكرمة"], meta: { key: "makkah", code: "MKH", name: "Makkah (MKH)", nameAr: "مكة المكرمة (MKH)", city: "Makkah" } },
+  { aliases: ["madinah", "medina", "المدينة المنورة", "المدينة", "المدينه"], meta: { key: "medina", code: "MED", name: "Madinah (MED)", nameAr: "المدينة المنورة (MED)", city: "Madinah" } },
+  { aliases: ["abha", "أبها"], meta: { key: "abha", code: "AHB", name: "Abha (AHB)", nameAr: "أبها (AHB)", city: "Abha" } },
+  { aliases: ["tabuk", "تبوك"], meta: { key: "tabuk", code: "TUU", name: "Tabuk (TUU)", nameAr: "تبوك (TUU)", city: "Tabuk" } },
+  { aliases: ["taif", "الطائف"], meta: { key: "taif", code: "TIF", name: "Taif (TIF)", nameAr: "الطائف (TIF)", city: "Taif" } },
+  { aliases: ["qassim", "buraidah", "القصيم"], meta: { key: "qassim", code: "ELQ", name: "Qassim (ELQ)", nameAr: "القصيم (ELQ)", city: "Qassim" } },
+  { aliases: ["hail", "حائل"], meta: { key: "hail", code: "HAS", name: "Hail (HAS)", nameAr: "حائل (HAS)", city: "Hail" } },
+  { aliases: ["jazan", "جازان"], meta: { key: "jazan", code: "GIZ", name: "Jazan (GIZ)", nameAr: "جازان (GIZ)", city: "Jazan" } },
+  { aliases: ["najran", "نجران"], meta: { key: "najran", code: "EAM", name: "Najran (EAM)", nameAr: "نجران (EAM)", city: "Najran" } },
+  { aliases: ["yanbu", "ينبع"], meta: { key: "yanbu", code: "YNB", name: "Yanbu (YNB)", nameAr: "ينبع (YNB)", city: "Yanbu" } },
+  { aliases: ["jubail", "الجبيل"], meta: { key: "jubail", code: "QJB", name: "Jubail (QJB)", nameAr: "الجبيل (QJB)", city: "Jubail" } },
+  { aliases: ["al-ahsa", "hofuf", "الأحساء"], meta: { key: "al-ahsa", code: "HOF", name: "Al-Ahsa (HOF)", nameAr: "الأحساء (HOF)", city: "Al-Ahsa" } },
+  { aliases: ["alula", "العلا"], meta: { key: "alula", code: "ULH", name: "AlUla (ULH)", nameAr: "العلا (ULH)", city: "AlUla" } },
+  { aliases: ["neom", "نيوم"], meta: { key: "neom", code: "NUM", name: "NEOM (NUM)", nameAr: "نيوم (NUM)", city: "NEOM" } },
+
+  // UAE (AE)
+  { aliases: ["dubai", "دبي"], meta: { key: "dubai", code: "DXB", name: "Dubai (DXB)", nameAr: "دبي (DXB)", city: "Dubai" } },
+  { aliases: ["abu dhabi", "abudhabi", "أبو ظبي", "ابوظبي", "أبوظبي"], meta: { key: "abudhabi", code: "AUH", name: "Abu Dhabi (AUH)", nameAr: "أبوظبي (AUH)", city: "Abu Dhabi" } },
+  { aliases: ["sharjah", "الشارقة", "الشارقه"], meta: { key: "sharjah", code: "SHJ", name: "Sharjah (SHJ)", nameAr: "الشارقة (SHJ)", city: "Sharjah" } },
+  { aliases: ["ajman", "عجمان"], meta: { key: "ajman", code: "AJM", name: "Ajman (AJM)", nameAr: "عجمان (AJM)", city: "Ajman" } },
+  { aliases: ["al ain", "العين"], meta: { key: "al ain", code: "AAN", name: "Al Ain (AAN)", nameAr: "العين (AAN)", city: "Al Ain" } },
+  { aliases: ["ras al khaimah", "رأس الخيمة"], meta: { key: "ras al khaimah", code: "RKT", name: "Ras Al Khaimah (RKT)", nameAr: "رأس الخيمة (RKT)", city: "Ras Al Khaimah" } },
+  { aliases: ["fujairah", "الفجيرة"], meta: { key: "fujairah", code: "FJR", name: "Fujairah (FJR)", nameAr: "الفجيرة (FJR)", city: "Fujairah" } },
+
+  // Iraq (IQ)
+  { aliases: ["baghdad", "بغداد"], meta: { key: "baghdad", code: "BGW", name: "Baghdad (BGW)", nameAr: "بغداد (BGW)", city: "Baghdad" } },
+  { aliases: ["basra", "البصرة"], meta: { key: "basra", code: "BSR", name: "Basra (BSR)", nameAr: "البصرة (BSR)", city: "Basra" } },
+  { aliases: ["erbil", "أربيل"], meta: { key: "erbil", code: "EBL", name: "Erbil (EBL)", nameAr: "أربيل (EBL)", city: "Erbil" } },
+  { aliases: ["sulaymaniyah", "السليمانية"], meta: { key: "sulaymaniyah", code: "ISU", name: "Sulaymaniyah (ISU)", nameAr: "السليمانية (ISU)", city: "Sulaymaniyah" } },
+  { aliases: ["najaf", "النجف"], meta: { key: "najaf", code: "NJF", name: "Najaf (NJF)", nameAr: "النجف (NJF)", city: "Najaf" } },
+  { aliases: ["kirkuk", "كركوك"], meta: { key: "kirkuk", code: "KIK", name: "Kirkuk (KIK)", nameAr: "كركوك (KIK)", city: "Kirkuk" } },
+  { aliases: ["mosul", "الموصل"], meta: { key: "mosul", code: "OSM", name: "Mosul (OSM)", nameAr: "الموصل (OSM)", city: "Mosul" } },
+  { aliases: ["karbala", "كربلاء"], meta: { key: "karbala", code: "KRB", name: "Karbala (KRB)", nameAr: "كربلاء (KRB)", city: "Karbala" } },
+
+  // Qatar (QA)
+  { aliases: ["doha", "الدوحة", "الدوحه"], meta: { key: "doha", code: "DOH", name: "Doha (DOH)", nameAr: "الدوحة (DOH)", city: "Doha" } },
+  { aliases: ["al wakrah", "الوكرة"], meta: { key: "al wakrah", code: "WKR", name: "Al Wakrah (WKR)", nameAr: "الوكرة (WKR)", city: "Al Wakrah" } },
+  { aliases: ["al khor", "الخور"], meta: { key: "al khor", code: "KHR", name: "Al Khor (KHR)", nameAr: "الخور (KHR)", city: "Al Khor" } },
+  { aliases: ["al rayyan", "alrayyan", "الريان"], meta: { key: "al rayyan", code: "RYN", name: "Al Rayyan (RYN)", nameAr: "الريان (RYN)", city: "Al Rayyan" } },
+  { aliases: ["lusail", "لوسيل"], meta: { key: "lusail", code: "LSL", name: "Lusail (LSL)", nameAr: "لوسيل (LSL)", city: "Lusail" } },
+
+  // Bahrain (BH)
+  { aliases: ["manama", "bahrain", "المنامة", "المنامه", "البحرين"], meta: { key: "manama", code: "BAH", name: "Manama (BAH)", nameAr: "المنامة (BAH)", city: "Manama" } },
+  { aliases: ["muharraq", "المحرق"], meta: { key: "muharraq", code: "MUQ", name: "Muharraq (MUQ)", nameAr: "المحرق (MUQ)", city: "Muharraq" } },
+  { aliases: ["riffa", "الرفاع"], meta: { key: "riffa", code: "RIF", name: "Riffa (RIF)", nameAr: "الرفاع (RIF)", city: "Riffa" } },
+
+  // Kuwait (KW)
+  { aliases: ["kuwait", "kuwait city", "الكويت", "مدينة الكويت"], meta: { key: "kuwait", code: "KWI", name: "Kuwait City (KWI)", nameAr: "الكويت (KWI)", city: "Kuwait City" } },
+  { aliases: ["hawalli", "حولي"], meta: { key: "hawalli", code: "HWL", name: "Hawalli (HWL)", nameAr: "حولي (HWL)", city: "Hawalli" } },
+  { aliases: ["salmiya", "السالمية"], meta: { key: "salmiya", code: "SLM", name: "Salmiya (SLM)", nameAr: "السالمية (SLM)", city: "Salmiya" } },
+  { aliases: ["ahmadi", "الأحمدي"], meta: { key: "ahmadi", code: "AHM", name: "Al Ahmadi (AHM)", nameAr: "الأحمدي (AHM)", city: "Al Ahmadi" } },
+
+  // Jordan (JO)
+  { aliases: ["amman", "عمان", "عمّان"], meta: { key: "amman", code: "AMM", name: "Amman (AMM)", nameAr: "عمّان (AMM)", city: "Amman" } },
+  { aliases: ["aqaba", "العقبة", "عقبة"], meta: { key: "aqaba", code: "AQJ", name: "Aqaba (AQJ)", nameAr: "العقبة (AQJ)", city: "Aqaba" } },
+  { aliases: ["irbid", "إربد", "اربد"], meta: { key: "irbid", code: "IRB", name: "Irbid (IRB)", nameAr: "إربد (IRB)", city: "Irbid" } },
+  { aliases: ["zarqa", "الزرقاء"], meta: { key: "zarqa", code: "ZQA", name: "Zarqa (ZQA)", nameAr: "الزرقاء (ZQA)", city: "Zarqa" } },
+
+  // Oman (OM)
+  { aliases: ["muscat", "مسقط"], meta: { key: "muscat", code: "MCT", name: "Muscat (MCT)", nameAr: "مسقط (MCT)", city: "Muscat" } },
+  { aliases: ["salalah", "صلالة"], meta: { key: "salalah", code: "SLL", name: "Salalah (SLL)", nameAr: "صلالة (SLL)", city: "Salalah" } },
+  { aliases: ["sohar", "صحار"], meta: { key: "sohar", code: "OHS", name: "Sohar (OHS)", nameAr: "صحار (OHS)", city: "Sohar" } },
+  { aliases: ["nizwa", "نزوى"], meta: { key: "nizwa", code: "NZW", name: "Nizwa (NZW)", nameAr: "نزوى (NZW)", city: "Nizwa" } },
+  { aliases: ["duqm", "الدقم"], meta: { key: "duqm", code: "DQM", name: "Duqm (DQM)", nameAr: "الدقم (DQM)", city: "Duqm" } },
+
+  // Morocco (MA)
+  { aliases: ["casablanca", "الدار البيضاء"], meta: { key: "casablanca", code: "CMN", name: "Casablanca (CMN)", nameAr: "الدار البيضاء (CMN)", city: "Casablanca" } },
+  { aliases: ["rabat", "الرباط"], meta: { key: "rabat", code: "RBA", name: "Rabat (RBA)", nameAr: "الرباط (RBA)", city: "Rabat" } },
+  { aliases: ["marrakesh", "marrakech", "مراكش"], meta: { key: "marrakesh", code: "RAK", name: "Marrakesh (RAK)", nameAr: "مراكش (RAK)", city: "Marrakesh" } },
+  { aliases: ["tangier", "طنجة"], meta: { key: "tangier", code: "TNG", name: "Tangier (TNG)", nameAr: "طنجة (TNG)", city: "Tangier" } },
+  { aliases: ["agadir", "أكادير"], meta: { key: "agadir", code: "AGA", name: "Agadir (AGA)", nameAr: "أكادير (AGA)", city: "Agadir" } },
+
+  // Tunisia (TN)
+  { aliases: ["tunis", "تونس"], meta: { key: "tunis", code: "TUN", name: "Tunis (TUN)", nameAr: "تونس (TUN)", city: "Tunis" } },
+  { aliases: ["sfax", "صفاقس"], meta: { key: "sfax", code: "SFA", name: "Sfax (SFA)", nameAr: "صفاقس (SFA)", city: "Sfax" } },
+  { aliases: ["sousse", "سوسة"], meta: { key: "sousse", code: "QSO", name: "Sousse (QSO)", nameAr: "سوسة (QSO)", city: "Sousse" } },
+
+  // Algeria (DZ)
+  { aliases: ["algiers", "الجزائر"], meta: { key: "algiers", code: "ALG", name: "Algiers (ALG)", nameAr: "الجزائر (ALG)", city: "Algiers" } },
+  { aliases: ["oran", "وهران"], meta: { key: "oran", code: "ORN", name: "Oran (ORN)", nameAr: "وهران (ORN)", city: "Oran" } },
+  { aliases: ["constantine", "قسنطينة"], meta: { key: "constantine", code: "CZL", name: "Constantine (CZL)", nameAr: "قسنطينة (CZL)", city: "Constantine" } },
+
+  // Lebanon (LB)
+  { aliases: ["beirut", "بيروت"], meta: { key: "beirut", code: "BEY", name: "Beirut (BEY)", nameAr: "بيروت (BEY)", city: "Beirut" } },
+  { aliases: ["sidon", "صيدا"], meta: { key: "sidon", code: "SDN", name: "Sidon (SDN)", nameAr: "صيدا (SDN)", city: "Sidon" } },
+
+  // Libya (LY)
+  { aliases: ["benghazi", "بنغازي"], meta: { key: "benghazi", code: "BEN", name: "Benghazi (BEN)", nameAr: "بنغازي (BEN)", city: "Benghazi" } },
+  { aliases: ["misrata", "مصراتة"], meta: { key: "misrata", code: "MRA", name: "Misrata (MRA)", nameAr: "مصراتة (MRA)", city: "Misrata" } },
+  { aliases: ["tripoli", "طرابلس"], meta: { key: "tripoli", code: "TIP", name: "Tripoli (TIP)", nameAr: "طرابلس (TIP)", city: "Tripoli" } },
+
+  // Sudan (SD)
+  { aliases: ["khartoum", "الخرطوم"], meta: { key: "khartoum", code: "KRT", name: "Khartoum (KRT)", nameAr: "الخرطوم (KRT)", city: "Khartoum" } },
+  { aliases: ["port sudan", "بورتسودان"], meta: { key: "port sudan", code: "PZU", name: "Port Sudan (PZU)", nameAr: "بورتسودان (PZU)", city: "Port Sudan" } },
+
+  // Syria (SY)
+  { aliases: ["damascus", "دمشق"], meta: { key: "damascus", code: "DAM", name: "Damascus (DAM)", nameAr: "دمشق (DAM)", city: "Damascus" } },
+  { aliases: ["aleppo", "حلب"], meta: { key: "aleppo", code: "ALP", name: "Aleppo (ALP)", nameAr: "حلب (ALP)", city: "Aleppo" } },
+  { aliases: ["latakia", "اللاذقية"], meta: { key: "latakia", code: "LTK", name: "Latakia (LTK)", nameAr: "اللاذقية (LTK)", city: "Latakia" } },
+
+  // Yemen (YE)
+  { aliases: ["sanaa", "صنعاء"], meta: { key: "sanaa", code: "SAH", name: "Sanaa (SAH)", nameAr: "صنعاء (SAH)", city: "Sanaa" } },
+  { aliases: ["aden", "عدن"], meta: { key: "aden", code: "ADE", name: "Aden (ADE)", nameAr: "عدن (ADE)", city: "Aden" } },
+  { aliases: ["mukalla", "المكلا"], meta: { key: "mukalla", code: "RIY", name: "Mukalla (RIY)", nameAr: "المكلا (RIY)", city: "Mukalla" } },
+
+  // Palestine (PS)
+  { aliases: ["ramallah", "رام الله"], meta: { key: "ramallah", code: "RAM", name: "Ramallah (RAM)", nameAr: "رام الله (RAM)", city: "Ramallah" } },
+  { aliases: ["gaza", "غزة"], meta: { key: "gaza", code: "GZA", name: "Gaza (GZA)", nameAr: "غزة (GZA)", city: "Gaza" } },
+  { aliases: ["nablus", "نابلس"], meta: { key: "nablus", code: "NBL", name: "Nablus (NBL)", nameAr: "نابلس (NBL)", city: "Nablus" } },
+  { aliases: ["bethlehem", "بيت لحم"], meta: { key: "bethlehem", code: "BTL", name: "Bethlehem (BTL)", nameAr: "بيت لحم (BTL)", city: "Bethlehem" } },
+
+  // Mauritania (MR)
+  { aliases: ["nouakchott", "نواكشوط"], meta: { key: "nouakchott", code: "NKC", name: "Nouakchott (NKC)", nameAr: "نواكشوط (NKC)", city: "Nouakchott" } },
+  { aliases: ["nouadhibou", "نواذيبو"], meta: { key: "nouadhibou", code: "NDB", name: "Nouadhibou (NDB)", nameAr: "نواذيبو (NDB)", city: "Nouadhibou" } },
+
+  // Djibouti (DJ)
+  { aliases: ["djibouti", "جيبوتي"], meta: { key: "djibouti", code: "JIB", name: "Djibouti (JIB)", nameAr: "جيبوتي (JIB)", city: "Djibouti" } },
+
+  // Somalia (SO)
+  { aliases: ["mogadishu", "مقديشو"], meta: { key: "mogadishu", code: "MGQ", name: "Mogadishu (MGQ)", nameAr: "مقديشو (MGQ)", city: "Mogadishu" } },
+  { aliases: ["hargeisa", "هرجيسا"], meta: { key: "hargeisa", code: "HGA", name: "Hargeisa (HGA)", nameAr: "هرجيسا (HGA)", city: "Hargeisa" } },
+
+  // Comoros (KM)
+  { aliases: ["moroni", "موروني"], meta: { key: "moroni", code: "HAH", name: "Moroni (HAH)", nameAr: "موروني (HAH)", city: "Moroni" } },
+];
+
+function resolveCanonicalCity(rawCity: string, fallbackCode: string): CanonicalCityMeta {
+  const normalized = rawCity.trim().toLowerCase();
+  for (const entry of CANONICAL_CITIES) {
+    if (entry.aliases.some((a) => normalized === a || normalized.includes(a))) {
+      return entry.meta;
+    }
+  }
+  const cleanCity = rawCity.trim() || fallbackCode.trim() || "Branch";
+  return {
+    key: cleanCity.toLowerCase(),
+    code: (fallbackCode || cleanCity.slice(0, 3)).trim().toUpperCase(),
+    name: cleanCity,
+    nameAr: cleanCity,
+    city: cleanCity,
+  };
 }
 
 export interface PartnerOfferInternal {
@@ -157,29 +342,62 @@ function buildRateCard(offer: PartnerOfferInternal) {
 
 export class PartnerOfferService {
   private readonly store: AuthDataStore;
+  private readonly emailAdapter?: EmailDeliveryAdapter;
 
-  constructor(store: AuthDataStore) {
+  constructor(store: AuthDataStore, emailAdapter?: EmailDeliveryAdapter) {
     this.store = store;
+    this.emailAdapter = emailAdapter;
   }
 
   async getLocations(parentCompany: CompanyRecord): Promise<PartnerLocationDto[]> {
-    const locations: PartnerLocationDto[] = [];
+    const grouped = new Map<string, PartnerLocationDto>();
+
+    const addBranch = (
+      b: { id: string; code: string; name: string; city: string; countryCode: string; currencyCode?: string },
+      ownerCompanyId: string,
+      fallbackCountry: string,
+      fallbackCurrency: string,
+    ) => {
+      const country = (b.countryCode || fallbackCountry || "SA").trim().toUpperCase();
+      const currency = (b.currencyCode || fallbackCurrency || "SAR").trim().toUpperCase();
+      const canonical = resolveCanonicalCity(b.city || b.name, b.code);
+      const groupKey = `${country}|${canonical.key}`;
+      const ref: PartnerBranchRef = {
+        branchId: b.id,
+        ownerCompanyId,
+        country,
+        currency,
+        branchCode: b.code,
+      };
+      const existing = grouped.get(groupKey);
+      if (existing) {
+        existing._branchRefs.push(ref);
+        return;
+      }
+      grouped.set(groupKey, {
+        id: deterministicUuid(`${parentCompany.id}|loc|${groupKey}`),
+        code: canonical.code,
+        name: canonical.name,
+        nameAr: canonical.nameAr,
+        city: canonical.city,
+        country,
+        currency: (parentCompany.baseCurrency || currency).trim().toUpperCase(),
+        type: "city",
+        category: "City",
+        companyName: parentCompany.name,
+        _branchRefs: [ref],
+      });
+    };
+
     const ownBranches = await this.store.listBranchesByCompanyId(parentCompany.id);
     for (const b of ownBranches) {
       if (!b.isActive) continue;
-      locations.push({
-        id: b.id,
-        code: b.code,
-        name: b.name,
-        nameAr: b.name,
-        city: b.city || b.name,
-        country: (b.countryCode || parentCompany.countryCode || "SA").trim().toUpperCase(),
-        currency: (parentCompany.baseCurrency || "SAR").trim().toUpperCase(),
-        type: "branch",
-        category: "Branch",
-        companyName: parentCompany.name,
-        _ownerCompanyId: parentCompany.id,
-      });
+      addBranch(
+        b,
+        parentCompany.id,
+        parentCompany.countryCode,
+        parentCompany.baseCurrency,
+      );
     }
 
     const links = await this.store.listNetworkLinksForMain(parentCompany.id);
@@ -195,23 +413,16 @@ export class PartnerOfferService {
       for (const b of localBranches) {
         if (!b.isActive) continue;
         if (permittedIds.size > 0 && !permittedIds.has(b.id)) continue;
-        locations.push({
-          id: b.id,
-          code: b.code,
-          name: b.name,
-          nameAr: b.name,
-          city: b.city || b.name,
-          country: (b.countryCode || localCompany.countryCode || "SA").trim().toUpperCase(),
-          currency: (localCompany.baseCurrency || "SAR").trim().toUpperCase(),
-          type: "branch",
-          category: "Branch",
-          companyName: parentCompany.name,
-          _ownerCompanyId: localCompany.id,
-        });
+        addBranch(
+          b,
+          localCompany.id,
+          localCompany.countryCode,
+          localCompany.baseCurrency,
+        );
       }
     }
 
-    return locations;
+    return Array.from(grouped.values());
   }
 
   private resolveLocation(
@@ -221,7 +432,12 @@ export class PartnerOfferService {
   ): PartnerLocationDto {
     const q = identifier.trim().toLowerCase();
     const match = locations.find(
-      (l) => l.id.toLowerCase() === q || l.code.toLowerCase() === q,
+      (l) =>
+        l.id.toLowerCase() === q ||
+        l.code.toLowerCase() === q ||
+        l._branchRefs.some(
+          (ref) => ref.branchId.toLowerCase() === q || ref.branchCode.toLowerCase() === q,
+        ),
     );
     if (!match) {
       throw new PartnerApiError(400, codeOnError, `Unknown location identifier: ${identifier}`);
@@ -239,7 +455,12 @@ export class PartnerOfferService {
       this.store.listVehiclePhotos(parentCompany.id),
     ]);
 
-    const locationById = new Map(locations.map((l) => [l.id, l]));
+    const branchRefById = new Map<string, PartnerBranchRef>();
+    for (const loc of locations) {
+      for (const ref of loc._branchRefs) {
+        branchRefById.set(ref.branchId, ref);
+      }
+    }
     const photoByNameMap = new Map<string, string>();
     for (const p of photos) {
       const key = p.vehicleName.trim().toLowerCase();
@@ -252,8 +473,8 @@ export class PartnerOfferService {
 
     for (const v of allVehicles) {
       if (!v.branchId) continue;
-      const loc = locationById.get(v.branchId);
-      if (!loc) continue;
+      const ref = branchRefById.get(v.branchId);
+      if (!ref) continue;
       if (v.status === "maintenance" || v.status === "out_of_service") continue;
 
       const variant = v.variant;
@@ -262,10 +483,12 @@ export class PartnerOfferService {
       // Strict completeness check: photo + specifications + pricing required
       const fullVariantName = `${variant.make} ${variant.model}${variant.trim ? ` ${variant.trim}` : ""} ${variant.modelYear}`.toLowerCase();
       const shortVariantName = `${variant.make} ${variant.model} ${variant.modelYear}`.toLowerCase();
+      const makeModelName = `${variant.make} ${variant.model}`.trim().toLowerCase();
       const imageUrl =
         v.photoUrl ||
         photoByNameMap.get(fullVariantName) ||
         photoByNameMap.get(shortVariantName) ||
+        photoByNameMap.get(makeModelName) ||
         null;
       if (!imageUrl) continue;
 
@@ -279,9 +502,9 @@ export class PartnerOfferService {
       const r3 = Number(v.dailyRate8Plus || 0);
       if (r1 <= 0 && r2 <= 0 && r3 <= 0) continue;
 
-      const ownerCompanyId = v.companyId || loc._ownerCompanyId;
-      const country = loc.country;
-      const currency = loc.currency;
+      const ownerCompanyId = v.companyId || ref.ownerCompanyId;
+      const country = ref.country;
+      const currency = ref.currency;
       const groupKey = `${ownerCompanyId}|${v.variantId}|${country}|${currency}|${r1}|${r2}|${r3}`;
       const vehicleId = deterministicUuid(groupKey);
 
@@ -459,8 +682,10 @@ export class PartnerOfferService {
       this.resolveLocation(locations, params.return_location, "INVALID_LOCATION");
     }
 
-    let candidates = offers.filter(
-      (o) => o.ownerCompanyId === pickupLoc._ownerCompanyId && o.branchIds.has(pickupLoc.id),
+    let candidates = offers.filter((o) =>
+      pickupLoc._branchRefs.some(
+        (ref) => ref.ownerCompanyId === o.ownerCompanyId && o.branchIds.has(ref.branchId),
+      ),
     );
     if (params.vehicle_id) {
       candidates = candidates.filter((o) => o.vehicleId === params.vehicle_id);
@@ -476,12 +701,18 @@ export class PartnerOfferService {
 
     const availableItems = [];
     for (const offer of candidates) {
-      const avail = await this.countAvailableUnitsForOffer(
-        offer,
-        pickupLoc.id,
-        params.pickup_date,
-        params.return_date,
+      const matchingRefs = pickupLoc._branchRefs.filter(
+        (ref) => ref.ownerCompanyId === offer.ownerCompanyId && offer.branchIds.has(ref.branchId),
       );
+      let avail = 0;
+      for (const ref of matchingRefs) {
+        avail += await this.countAvailableUnitsForOffer(
+          offer,
+          ref.branchId,
+          params.pickup_date,
+          params.return_date,
+        );
+      }
       if (avail <= 0) continue;
       const dailyRate = computeRateForDays(offer, durationDays);
       const totalPrice = Number((dailyRate * durationDays).toFixed(3));
@@ -562,19 +793,26 @@ export class PartnerOfferService {
     const offer = offers.find(
       (o) =>
         o.vehicleId === body.vehicle_id &&
-        o.ownerCompanyId === pickupLoc._ownerCompanyId &&
-        o.branchIds.has(pickupLoc.id),
+        pickupLoc._branchRefs.some(
+          (ref) => ref.ownerCompanyId === o.ownerCompanyId && o.branchIds.has(ref.branchId),
+        ),
     );
     if (!offer) {
       throw new PartnerApiError(404, "VEHICLE_NOT_FOUND", "Vehicle offer not found at pickup location.");
     }
 
-    const avail = await this.countAvailableUnitsForOffer(
-      offer,
-      pickupLoc.id,
-      body.pickup_date,
-      body.return_date,
+    const matchingRefs = pickupLoc._branchRefs.filter(
+      (ref) => ref.ownerCompanyId === offer.ownerCompanyId && offer.branchIds.has(ref.branchId),
     );
+    let avail = 0;
+    for (const ref of matchingRefs) {
+      avail += await this.countAvailableUnitsForOffer(
+        offer,
+        ref.branchId,
+        body.pickup_date,
+        body.return_date,
+      );
+    }
     if (avail <= 0) {
       throw new PartnerApiError(409, "VEHICLE_UNAVAILABLE", "Selected vehicle offer is no longer available.");
     }
@@ -691,8 +929,9 @@ export class PartnerOfferService {
     const offer = offers.find(
       (o) =>
         o.vehicleId === body.vehicle_id &&
-        o.ownerCompanyId === pickupLoc._ownerCompanyId &&
-        o.branchIds.has(pickupLoc.id),
+        pickupLoc._branchRefs.some(
+          (ref) => ref.ownerCompanyId === o.ownerCompanyId && o.branchIds.has(ref.branchId),
+        ),
     );
     if (!offer) {
       throw new PartnerApiError(404, "VEHICLE_NOT_FOUND", "Vehicle offer not found.");
@@ -716,7 +955,6 @@ export class PartnerOfferService {
       }
       if (
         duplicate.variantId !== offer.variantId ||
-        duplicate.branchId !== pickupLoc.id ||
         duplicate.pickupDate !== body.pickup_date ||
         duplicate.returnDate !== body.return_date
       ) {
@@ -738,13 +976,23 @@ export class PartnerOfferService {
       };
     }
 
-    const avail = await this.countAvailableUnitsForOffer(
-      offer,
-      pickupLoc.id,
-      body.pickup_date,
-      body.return_date,
+    const matchingRefs = pickupLoc._branchRefs.filter(
+      (ref) => ref.ownerCompanyId === offer.ownerCompanyId && offer.branchIds.has(ref.branchId),
     );
-    if (avail <= 0) {
+    let targetBranchId: string | null = null;
+    for (const ref of matchingRefs) {
+      const branchAvail = await this.countAvailableUnitsForOffer(
+        offer,
+        ref.branchId,
+        body.pickup_date,
+        body.return_date,
+      );
+      if (branchAvail > 0) {
+        targetBranchId = ref.branchId;
+        break;
+      }
+    }
+    if (!targetBranchId) {
       throw new PartnerApiError(409, "VEHICLE_UNAVAILABLE", "Vehicle offer is no longer available.");
     }
 
@@ -783,10 +1031,14 @@ export class PartnerOfferService {
       });
     }
 
+    const returnBranchRef =
+      returnLoc._branchRefs.find((r) => r.ownerCompanyId === offer.ownerCompanyId) ??
+      returnLoc._branchRefs[0];
+
     const reservation = await this.store.createReservation({
       companyId: offer.ownerCompanyId,
-      branchId: pickupLoc.id,
-      returnBranchId: returnLoc.id,
+      branchId: targetBranchId,
+      returnBranchId: returnBranchRef?.branchId ?? targetBranchId,
       customerId: customer.id,
       variantId: offer.variantId,
       allowSimilar: true,
@@ -813,6 +1065,74 @@ export class PartnerOfferService {
       estimatedTotal: grandTotal,
       notes: body.notes?.trim() || `Booked via ${partnerKey.partnerName}`,
     });
+
+    // Notify local company (if applicable) AND parent company dynamically via email
+    if (this.emailAdapter?.sendPartnerBookingNotificationEmail) {
+      const isLocalVehicle = offer.ownerCompanyId !== parentCompany.id;
+      const ownerCompany = isLocalVehicle
+        ? await this.store.findCompanyById(offer.ownerCompanyId)
+        : parentCompany;
+      const localCompanyName = ownerCompany?.name ?? parentCompany.name;
+      const baseEmailPayload = {
+        localCompanyName,
+        mainCompanyName: parentCompany.name,
+        partnerName: partnerKey.partnerName,
+        bookingReference: reservation.reservationNumber,
+        externalBookingId: extId,
+        vehicleName: offer.displayName,
+        vehicleCategory: offer.category,
+        vehicleSpecs: `${offer.specifications.transmission} · ${offer.specifications.fuel} · ${offer.specifications.seats} seats`,
+        branchName: pickupLoc.nameAr || pickupLoc.name,
+        returnBranchName: returnLoc.nameAr || returnLoc.name,
+        pickupDate: body.pickup_date,
+        pickupTime: body.pickup_time || "10:00",
+        returnDate: body.return_date,
+        returnTime: body.return_time || "10:00",
+        totalDays: durationDays,
+        dailyRate,
+        totalAmount: grandTotal,
+        currency: offer.currency,
+        securityDepositAmount: offer.securityDeposit.amount,
+        mileagePolicy: offer.mileagePolicy,
+        fuelPolicy: offer.fuelPolicy,
+        customerName: fullName,
+        customerPhone: body.customer.phone.trim(),
+        customerEmail: body.customer.email.trim(),
+        customerCountry: body.customer.country_of_residence.trim().toUpperCase(),
+        driverAge: body.driver_age,
+        flightNumber: body.customer.flight_number || undefined,
+        notes: body.notes?.trim() || undefined,
+        locale: "ar" as const,
+      };
+
+      // 1. If the vehicle belongs to a local company, email the local company
+      if (isLocalVehicle && ownerCompany?.email) {
+        void this.emailAdapter
+          .sendPartnerBookingNotificationEmail({
+            ...baseEmailPayload,
+            toEmail: ownerCompany.email,
+            isMainCompanyCopy: false,
+          })
+          .catch((err) => {
+            console.error("[PartnerAPI] failed to send local company booking email:", err);
+          });
+      }
+
+      // 2. Always email the parent company (avoiding duplicate if same email)
+      const parentEmail = parentCompany.email?.trim();
+      const localEmail = ownerCompany?.email?.trim();
+      if (parentEmail && (!isLocalVehicle || parentEmail.toLowerCase() !== localEmail?.toLowerCase())) {
+        void this.emailAdapter
+          .sendPartnerBookingNotificationEmail({
+            ...baseEmailPayload,
+            toEmail: parentEmail,
+            isMainCompanyCopy: true,
+          })
+          .catch((err) => {
+            console.error("[PartnerAPI] failed to send parent company booking email:", err);
+          });
+      }
+    }
 
     return {
       isReplay: false,

@@ -117,7 +117,7 @@ export function createApp(options: {
 
   app.use(
     "/api/v1/partner/:companySlug",
-    createPartnerRouter({ store }),
+    createPartnerRouter({ store, emailAdapter }),
   );
 
   app.use(

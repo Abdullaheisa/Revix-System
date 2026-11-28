@@ -11,6 +11,7 @@ import {
   useListCustomersQuery,
   useListRentalContractsQuery,
   useListVehiclesQuery,
+  type CustomerDto,
   type RentalContractDto,
 } from "@/store/api/fleetApi";
 import { useGetMeQuery, useUpdateMySignatureMutation } from "@/store/api/authApi";
@@ -123,13 +124,24 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
   const [createContract, { isLoading: isCreating }] = useCreateRentalContractMutation();
 
   const today = useMemo(() => toLocalIso(new Date()), []);
-  const startDate = today;
+  const addDaysIso = (iso: string, days: number) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    return toLocalIso(new Date(y, (m || 1) - 1, (d || 1) + Math.max(1, days)));
+  };
+  const diffDaysIso = (start: string, end: string) => {
+    const parseUtc = (s: string) => {
+      const [y, m, d] = s.split("-").map(Number);
+      return Date.UTC(y || 1970, (m || 1) - 1, d || 1);
+    };
+    const diff = Math.round((parseUtc(end) - parseUtc(start)) / (1000 * 60 * 60 * 24));
+    return Math.max(1, diff);
+  };
+
   const defaultEnd = useMemo(() => {
     if (initialEndParam && initialEndParam >= today) {
       return initialEndParam;
     }
-    const [y, m, d] = today.split("-").map(Number);
-    return toLocalIso(new Date(y, (m || 1) - 1, (d || 1) + 1));
+    return addDaysIso(today, 1);
   }, [today, initialEndParam]);
 
   const [openSections, setOpenSections] = useState<Record<ContractSectionKey, boolean>>({
@@ -150,7 +162,10 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
       pricing: key === "pricing",
     });
 
+  const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(defaultEnd);
+  const [endMode, setEndMode] = useState<"days" | "calendar">("days");
+  const [daysInput, setDaysInput] = useState<number>(() => diffDaysIso(today, defaultEnd));
   const [returnTime, setReturnTime] = useState(() => {
     const now = new Date();
     return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -184,14 +199,19 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
   const [notes, setNotes] = useState("");
   const [secondDriverName, setSecondDriverName] = useState("");
   const [secondDriverLicenseNo, setSecondDriverLicenseNo] = useState("");
+  const [secondDriverLicenseExpiry, setSecondDriverLicenseExpiry] = useState("");
+  const [secondDriverNationalId, setSecondDriverNationalId] = useState("");
+  const [secondDriverNationalIdExpiry, setSecondDriverNationalIdExpiry] = useState("");
   const [sponsorName, setSponsorName] = useState("");
   const [sponsorNationalId, setSponsorNationalId] = useState("");
   const [sponsorPhone, setSponsorPhone] = useState("");
-  const [showExtraParties, setShowExtraParties] = useState(false);
+  const [showSecondDriver, setShowSecondDriver] = useState(false);
+  const [showSponsor, setShowSponsor] = useState(false);
   const [createdContract, setCreatedContract] = useState<RentalContractDto | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
+  const [editingCustomerModal, setEditingCustomerModal] = useState<CustomerDto | null>(null);
 
   const customers = useMemo(() => customersData?.data ?? [], [customersData?.data]);
 
@@ -229,7 +249,9 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
     }
     reservationAppliedRef.current = activeReservation.id;
     setSelectedCustomerId(activeReservation.customerId);
-    setEndDate(activeReservation.returnDate >= today ? activeReservation.returnDate : today);
+    const nextEnd = activeReservation.returnDate >= startDate ? activeReservation.returnDate : startDate;
+    setEndDate(nextEnd);
+    setDaysInput(diffDaysIso(startDate, nextEnd));
     if (activeReservation.returnTime) {
       setReturnTime(activeReservation.returnTime);
     }
@@ -332,14 +354,14 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
     totalDays >= 8
       ? isRtl
         ? "شريحة 8–30 يوم"
-        : "8–30d tier"
+        : "8–30 days tier"
       : totalDays >= 3
         ? isRtl
           ? "شريحة 3–7 أيام"
-          : "3–7d tier"
+          : "3–7 days tier"
         : isRtl
           ? "شريحة 1–2 يوم"
-          : "1–2d tier";
+          : "1–2 days tier";
 
   const tierRate =
     totalDays >= 8
@@ -412,6 +434,9 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
         notes: notes.trim() || null,
         secondDriverName: secondDriverName.trim() || null,
         secondDriverLicenseNo: secondDriverLicenseNo.trim() || null,
+        secondDriverLicenseExpiry: secondDriverLicenseExpiry.trim() || null,
+        secondDriverNationalId: secondDriverNationalId.trim() || null,
+        secondDriverNationalIdExpiry: secondDriverNationalIdExpiry.trim() || null,
         sponsorName: sponsorName.trim() || null,
         sponsorNationalId: sponsorNationalId.trim() || null,
         sponsorPhone: sponsorPhone.trim() || null,
@@ -586,9 +611,32 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
                       </div>
                     )}
                   </div>
+                  {selectedCustomer &&
+                    (!selectedCustomer.nationalId?.trim() ||
+                      !selectedCustomer.driverLicenseNo?.trim() ||
+                      !selectedCustomer.licenseExpiry?.trim() ||
+                      !selectedCustomer.email?.trim() ||
+                      !selectedCustomer.nationality?.trim() ||
+                      !selectedCustomer.address?.trim()) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCustomerModal(selectedCustomer);
+                        setIsAddCustomerOpen(true);
+                      }}
+                      title={isRtl ? "تعديل بيانات العميل" : "Edit Customer"}
+                      className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-revix-primary/35 bg-emerald-50 px-3.5 text-xs font-bold text-revix-primary shadow-xs hover:bg-emerald-100 transition-colors"
+                    >
+                      <RevixIcon name="file-text" size={14} />
+                      <span>{isRtl ? "تعديل البيانات" : "Edit"}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setIsAddCustomerOpen(true)}
+                    onClick={() => {
+                      setEditingCustomerModal(null);
+                      setIsAddCustomerOpen(true);
+                    }}
                     title={isRtl ? "إضافة عميل جديد" : "Add New Customer"}
                     className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-revix-primary px-3.5 text-xs font-bold text-white shadow-xs hover:bg-revix-primary-hover transition-colors"
                   >
@@ -996,25 +1044,31 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
             </button>
 
             {openSections.period && (
-              <div className="border-t border-revix-border/70 p-4 space-y-3">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 items-end">
+              <div className="border-t border-revix-border/70 p-4 space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
                   <div>
                     <label className="block text-xs font-semibold text-revix-dark mb-1.5">
-                      {isRtl ? "تاريخ انتهاء العقد *" : "Contract End Date *"}
+                      {isRtl ? "تاريخ البداية *" : "Start Date *"}
                     </label>
                     <RevixDatePicker
                       size="sm"
                       isRtl={isRtl}
                       required
-                      minDate={today}
-                      value={endDate}
-                      onChange={(next) => setEndDate(next)}
-                      buttonClassName="h-10 rounded-lg text-xs font-mono"
+                      value={startDate}
+                      onChange={(nextStart) => {
+                        setStartDate(nextStart);
+                        if (endMode === "days") {
+                          setEndDate(addDaysIso(nextStart, daysInput));
+                        } else if (endDate < nextStart) {
+                          setEndDate(addDaysIso(nextStart, 1));
+                        }
+                      }}
+                      buttonClassName="!h-10 rounded-lg text-xs font-mono"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-revix-dark mb-1.5">
-                      {isRtl ? "وقت انتهاء العقد" : "End Time"}
+                      {isRtl ? "وقت البداية والعودة" : "Start & Return Time"}
                     </label>
                     <input
                       type="time"
@@ -1023,25 +1077,111 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
                       className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 text-xs font-mono font-bold text-revix-dark focus:border-revix-primary focus:outline-hidden"
                     />
                   </div>
-                  <div className="flex h-10 items-center justify-between rounded-lg border border-emerald-900/15 bg-emerald-50/70 px-3 text-xs">
-                    <span className="text-revix-secondary font-medium">
-                      {isRtl ? "المدة:" : "Duration:"}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-revix-dark">
-                        {totalDays} {isRtl ? "يوم" : "d"}
-                      </span>
-                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
-                        {activeTierLabel}
-                      </span>
-                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-revix-border bg-revix-surface/60 px-3 py-2">
+                  <span className="text-xs font-semibold text-revix-dark">
+                    {isRtl ? "طريقة تحديد النهاية:" : "End Date Mode:"}
+                  </span>
+                  <div className="inline-flex rounded-lg border border-revix-border bg-white p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEndMode("days");
+                        setDaysInput(totalDays);
+                      }}
+                      className={`cursor-pointer rounded-md px-3 py-1 text-[11px] font-semibold transition-colors ${
+                        endMode === "days"
+                          ? "bg-revix-primary text-white"
+                          : "text-revix-secondary hover:text-revix-dark"
+                      }`}
+                    >
+                      {isRtl ? "إدخال عدد الأيام" : "By Days"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEndMode("calendar")}
+                      className={`cursor-pointer rounded-md px-3 py-1 text-[11px] font-semibold transition-colors ${
+                        endMode === "calendar"
+                          ? "bg-revix-primary text-white"
+                          : "text-revix-secondary hover:text-revix-dark"
+                      }`}
+                    >
+                      {isRtl ? "اختيار من التقويم" : "Calendar"}
+                    </button>
                   </div>
                 </div>
-                <p className="text-[11px] text-revix-secondary">
-                  {isRtl
-                    ? `يبدأ العقد تلقائياً بتاريخ ووقت اليوم (${today} · ${returnTime}) وينتهي في نفس الساعة (${returnTime}) بعد ${totalDays} يوم.`
-                    : `Starts automatically now (${today} · ${returnTime}) and ends at ${returnTime} after ${totalDays} day(s).`}
-                </p>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 items-end">
+                  {endMode === "days" ? (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-revix-dark mb-1.5">
+                          {isRtl ? "عدد الأيام *" : "Number of Days *"}
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={3650}
+                          required
+                          value={daysInput}
+                          onChange={(e) => {
+                            const nextDays = Math.max(1, Number.parseInt(e.target.value || "1", 10) || 1);
+                            setDaysInput(nextDays);
+                            setEndDate(addDaysIso(startDate, nextDays));
+                          }}
+                          className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 text-xs font-mono font-bold text-revix-dark focus:border-revix-primary focus:outline-hidden"
+                        />
+                      </div>
+                      <div className="flex h-10 items-center justify-between rounded-lg border border-emerald-900/15 bg-emerald-50/70 px-3 text-xs">
+                        <span className="text-revix-secondary font-medium">
+                          {isRtl ? "تاريخ انتهاء العقد المحسوب:" : "Calculated End Date:"}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-revix-dark" dir="ltr">
+                            {endDate} · {returnTime}
+                          </span>
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            {activeTierLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold text-revix-dark mb-1.5">
+                          {isRtl ? "تاريخ انتهاء العقد *" : "Contract End Date *"}
+                        </label>
+                        <RevixDatePicker
+                          size="sm"
+                          isRtl={isRtl}
+                          required
+                          minDate={startDate}
+                          value={endDate}
+                          onChange={(next) => {
+                            setEndDate(next);
+                            setDaysInput(diffDaysIso(startDate, next));
+                          }}
+                          buttonClassName="!h-10 rounded-lg text-xs font-mono"
+                        />
+                      </div>
+                      <div className="flex h-10 items-center justify-between rounded-lg border border-emerald-900/15 bg-emerald-50/70 px-3 text-xs">
+                        <span className="text-revix-secondary font-medium">
+                          {isRtl ? "المدة المحسوبة:" : "Calculated Duration:"}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-revix-dark">
+                            {totalDays} {isRtl ? "يوم" : "d"}
+                          </span>
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            {activeTierLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1144,19 +1284,20 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
                   />
                 </div>
 
+                {/* Optional Second Driver */}
                 <div className="rounded-xl border border-revix-border bg-revix-surface/40 p-3">
                   <button
                     type="button"
-                    onClick={() => setShowExtraParties((v) => !v)}
+                    onClick={() => setShowSecondDriver((v) => !v)}
                     className="flex w-full cursor-pointer items-center justify-between text-xs font-semibold text-revix-dark"
                   >
                     <span>
                       {isRtl
-                        ? "بيانات السائق الثاني والكفيل (اختياري)"
-                        : "Second Driver & Sponsor Details (Optional)"}
+                        ? "بيانات السائق الثاني (اختياري)"
+                        : "Second Driver Details (Optional)"}
                     </span>
                     <span className="text-[11px] font-medium text-revix-primary">
-                      {showExtraParties
+                      {showSecondDriver
                         ? isRtl
                           ? "إخفاء"
                           : "Hide"
@@ -1166,72 +1307,134 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
                     </span>
                   </button>
 
-                  {showExtraParties && (
-                    <div className="mt-3 space-y-3 border-t border-revix-border pt-3">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
-                            {isRtl ? "اسم السائق الثاني" : "Second Driver Name"}
-                          </label>
-                          <input
-                            type="text"
-                            value={secondDriverName}
-                            onChange={(e) => setSecondDriverName(e.target.value)}
-                            placeholder={isRtl ? "الاسم الكامل..." : "Full name..."}
-                            className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
-                            {isRtl ? "رقم رخصة السائق الثاني" : "Second Driver License No."}
-                          </label>
-                          <input
-                            type="text"
-                            value={secondDriverLicenseNo}
-                            onChange={(e) => setSecondDriverLicenseNo(e.target.value)}
-                            placeholder={isRtl ? "رقم الرخصة..." : "License number..."}
-                            className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs"
-                          />
-                        </div>
+                  {showSecondDriver && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 border-t border-revix-border pt-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                          {isRtl ? "اسم السائق الثاني" : "Second Driver Name"}
+                        </label>
+                        <input
+                          type="text"
+                          value={secondDriverName}
+                          onChange={(e) => setSecondDriverName(e.target.value)}
+                          placeholder={isRtl ? "الاسم الكامل..." : "Full name..."}
+                          className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 text-xs"
+                        />
                       </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                          {isRtl ? "رقم رخصة السائق الثاني" : "Second Driver License No."}
+                        </label>
+                        <input
+                          type="text"
+                          value={secondDriverLicenseNo}
+                          onChange={(e) => setSecondDriverLicenseNo(e.target.value)}
+                          placeholder={isRtl ? "رقم الرخصة..." : "License number..."}
+                          className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                          {isRtl ? "انتهاء رخصة السائق الثاني" : "Second Driver License Expiry"}
+                        </label>
+                        <RevixDatePicker
+                          size="sm"
+                          value={secondDriverLicenseExpiry}
+                          onChange={setSecondDriverLicenseExpiry}
+                          isRtl={isRtl}
+                          placeholder={isRtl ? "تاريخ انتهاء الرخصة..." : "License expiry..."}
+                          buttonClassName="!h-10 rounded-lg text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                          {isRtl ? "هوية / بطاقة السائق الثاني" : "Second Driver National ID"}
+                        </label>
+                        <input
+                          type="text"
+                          value={secondDriverNationalId}
+                          onChange={(e) => setSecondDriverNationalId(e.target.value)}
+                          placeholder={isRtl ? "رقم الهوية..." : "National ID..."}
+                          className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                          {isRtl ? "انتهاء بطاقة السائق الثاني" : "Second Driver ID Expiry"}
+                        </label>
+                        <RevixDatePicker
+                          size="sm"
+                          value={secondDriverNationalIdExpiry}
+                          onChange={setSecondDriverNationalIdExpiry}
+                          isRtl={isRtl}
+                          placeholder={isRtl ? "تاريخ انتهاء البطاقة..." : "ID expiry..."}
+                          buttonClassName="!h-10 rounded-lg text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
-                            {isRtl ? "اسم الكفيل" : "Sponsor Name"}
-                          </label>
-                          <input
-                            type="text"
-                            value={sponsorName}
-                            onChange={(e) => setSponsorName(e.target.value)}
-                            placeholder={isRtl ? "اسم الكفيل..." : "Sponsor name..."}
-                            className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
-                            {isRtl ? "الرقم المدني للكفيل" : "Sponsor Civil ID"}
-                          </label>
-                          <input
-                            type="text"
-                            value={sponsorNationalId}
-                            onChange={(e) => setSponsorNationalId(e.target.value)}
-                            placeholder={isRtl ? "الرقم المدني..." : "Civil ID..."}
-                            className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
-                            {isRtl ? "هاتف الكفيل" : "Sponsor Phone"}
-                          </label>
-                          <input
-                            type="text"
-                            value={sponsorPhone}
-                            onChange={(e) => setSponsorPhone(e.target.value)}
-                            placeholder={isRtl ? "رقم الهاتف..." : "Phone..."}
-                            className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs"
-                          />
-                        </div>
+                {/* Optional Sponsor */}
+                <div className="rounded-xl border border-revix-border bg-revix-surface/40 p-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowSponsor((v) => !v)}
+                    className="flex w-full cursor-pointer items-center justify-between text-xs font-semibold text-revix-dark"
+                  >
+                    <span>
+                      {isRtl
+                        ? "بيانات الكفيل (اختياري)"
+                        : "Sponsor Details (Optional)"}
+                    </span>
+                    <span className="text-[11px] font-medium text-revix-primary">
+                      {showSponsor
+                        ? isRtl
+                          ? "إخفاء"
+                          : "Hide"
+                        : isRtl
+                          ? "إضافة"
+                          : "Add"}
+                    </span>
+                  </button>
+
+                  {showSponsor && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 border-t border-revix-border pt-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                          {isRtl ? "اسم الكفيل" : "Sponsor Name"}
+                        </label>
+                        <input
+                          type="text"
+                          value={sponsorName}
+                          onChange={(e) => setSponsorName(e.target.value)}
+                          placeholder={isRtl ? "اسم الكفيل..." : "Sponsor name..."}
+                          className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                          {isRtl ? "الرقم المدني للكفيل" : "Sponsor Civil ID"}
+                        </label>
+                        <input
+                          type="text"
+                          value={sponsorNationalId}
+                          onChange={(e) => setSponsorNationalId(e.target.value)}
+                          placeholder={isRtl ? "الرقم المدني..." : "Civil ID..."}
+                          className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-revix-dark">
+                          {isRtl ? "هاتف الكفيل" : "Sponsor Phone"}
+                        </label>
+                        <input
+                          type="text"
+                          value={sponsorPhone}
+                          onChange={(e) => setSponsorPhone(e.target.value)}
+                          placeholder={isRtl ? "رقم الهاتف..." : "Phone..."}
+                          className="h-10 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs"
+                        />
                       </div>
                     </div>
                   )}
@@ -1348,8 +1551,11 @@ export function CreateRentalContractPage({ isRtl }: CreateRentalContractPageProp
       <CustomerFormModal
         isOpen={isAddCustomerOpen}
         isRtl={isRtl}
-        editingCustomer={null}
-        onClose={() => setIsAddCustomerOpen(false)}
+        editingCustomer={editingCustomerModal}
+        onClose={() => {
+          setIsAddCustomerOpen(false);
+          setEditingCustomerModal(null);
+        }}
         onCreated={(created) => setSelectedCustomerId(created.id)}
       />
 

@@ -545,6 +545,9 @@ export interface AuthDataStore {
     notes?: string | null;
     secondDriverName?: string | null;
     secondDriverLicenseNo?: string | null;
+    secondDriverLicenseExpiry?: string | null;
+    secondDriverNationalId?: string | null;
+    secondDriverNationalIdExpiry?: string | null;
     sponsorName?: string | null;
     sponsorNationalId?: string | null;
     sponsorPhone?: string | null;
@@ -581,14 +584,22 @@ export interface AuthDataStore {
     companyId: string,
     contractId: string,
     input: {
+      startDate?: string;
+      addedDays?: number;
       endDate: string;
       dailyRate?: number;
       totalDays: number;
       subtotal: number;
       totalAmount: number;
+      extensionCost?: number;
       notes?: string | null;
+      createdByUserId?: string | null;
     },
   ): Promise<RentalContractRecord | null>;
+  listContractExtensions(
+    companyId: string,
+    contractId: string,
+  ): Promise<import("./contracts/rentals.ts").ContractExtensionRecord[]>;
   listContractVouchers(
     companyId: string,
     contractId: string,
@@ -607,7 +618,10 @@ export interface AuthDataStore {
     description?: string | null;
     createdByUserId?: string | null;
   }): Promise<ContractVoucherRecord>;
-  listReservations(companyId: string): Promise<ReservationRecord[]>;
+  listReservations(
+    companyId: string,
+    options?: { includeNetwork?: boolean },
+  ): Promise<ReservationRecord[]>;
   findReservationById(companyId: string, reservationId: string): Promise<ReservationRecord | null>;
   createReservation(input: {
     companyId: string;

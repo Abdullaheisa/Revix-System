@@ -79,6 +79,8 @@ export interface ReservationRecord {
   branchName?: string;
   returnBranchName?: string | null;
   currencyCode?: string;
+  companyName?: string;
+  isPartnerReservation?: boolean;
 }
 
 export interface RentalContractRecord {
@@ -107,6 +109,9 @@ export interface RentalContractRecord {
   returnCondition?: string | null;
   secondDriverName?: string | null;
   secondDriverLicenseNo?: string | null;
+  secondDriverLicenseExpiry?: string | null;
+  secondDriverNationalId?: string | null;
+  secondDriverNationalIdExpiry?: string | null;
   sponsorName?: string | null;
   sponsorNationalId?: string | null;
   sponsorPhone?: string | null;
@@ -135,6 +140,7 @@ export interface RentalContractRecord {
   vehicleModel?: string;
   vehicleModelYear?: number;
   vehicleCategory?: string;
+  vehicleSippCode?: string | null;
   vehicleColor?: string;
   vehicleInsuranceCompany?: string | null;
   vehicleInsuranceExpiry?: string | null;
@@ -152,6 +158,22 @@ export interface RentalContractRecord {
   customerWorkAddress?: string | null;
   branchName?: string;
   currencyCode?: string;
+}
+
+export interface ContractExtensionRecord {
+  id: string;
+  companyId: string;
+  contractId: string;
+  extensionNumber: number;
+  startDate: string;
+  addedDays: number;
+  endDate: string;
+  dailyRate: number;
+  extensionCost: number;
+  notes: string | null;
+  createdByUserId: string | null;
+  createdByUserName?: string | null;
+  createdAt: Date;
 }
 
 export type ContractVoucherType = "receipt" | "payment" | "refund";

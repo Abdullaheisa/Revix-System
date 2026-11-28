@@ -18,7 +18,7 @@ import {
   StudioModal,
   WorkingSchedulePicker,
 } from "@/components/shared/workspace";
-import { deriveBranchCode, findCountryMetadata } from "@/lib/workspace/countryCatalog";
+import { findCountryMetadata, resolveAutoBranchCode } from "@/lib/workspace/countryCatalog";
 import {
   useCreateBranchMutation,
   useUpdateBranchMutation,
@@ -111,7 +111,7 @@ export function LocationsManager({
     setWorkingHours("08:00 - 22:00");
     setIsActive(true);
     setFormError(undefined);
-    setCode(deriveBranchCode(company.city, defaultCountry, branches.length + 1));
+    setCode(resolveAutoBranchCode(company.city, defaultCountry, branches.map((b) => b.code)));
     setIsCodeTouched(false);
     setIsModalOpen(true);
   }
@@ -119,8 +119,15 @@ export function LocationsManager({
   function openEditModal(branch: BranchDto) {
     setEditingBranch(branch);
     setName(branch.name);
-    setCode(branch.code);
-    setIsCodeTouched(true);
+    setCode(
+      resolveAutoBranchCode(
+        branch.city,
+        branch.countryCode,
+        branches.map((b) => b.code),
+        branch.code,
+      ),
+    );
+    setIsCodeTouched(false);
     setCountryCode(branch.countryCode);
     setCity(branch.city);
     setAddress(branch.address);
@@ -144,8 +151,14 @@ export function LocationsManager({
     const meta = findCountryMetadata(company.countryCode);
     setCurrencyCode(company.baseCurrency || meta?.currencyCode || "SAR");
     setTimezone(meta?.defaultTimezone ?? company.timezone);
-    const nextSeq = editingBranch ? 1 : branches.length + 1;
-    setCode(deriveBranchCode(company.city, company.countryCode, nextSeq));
+    setCode(
+      resolveAutoBranchCode(
+        company.city,
+        company.countryCode,
+        branches.map((b) => b.code),
+        editingBranch?.code,
+      ),
+    );
     setIsCodeTouched(false);
   }
 
@@ -156,16 +169,26 @@ export function LocationsManager({
       setCurrencyCode(meta.currencyCode);
       setTimezone(meta.defaultTimezone);
     }
-    if (!isCodeTouched && !editingBranch) {
-      setCode(deriveBranchCode(city, nextCountry, branches.length + 1));
-    }
+    setCode(
+      resolveAutoBranchCode(
+        city,
+        nextCountry,
+        branches.map((b) => b.code),
+        editingBranch?.code,
+      ),
+    );
   }
 
   function handleCityChange(nextCity: string) {
     setCity(nextCity);
-    if (!isCodeTouched && !editingBranch) {
-      setCode(deriveBranchCode(nextCity, countryCode, branches.length + 1));
-    }
+    setCode(
+      resolveAutoBranchCode(
+        nextCity,
+        countryCode,
+        branches.map((b) => b.code),
+        editingBranch?.code,
+      ),
+    );
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -530,14 +553,16 @@ export function LocationsManager({
               required
             />
             <FormInput
-              label={isRtl ? "كود الفرع" : "Branch code"}
+              label={
+                isRtl
+                  ? "كود المدينة / الفرع (تلقائي)"
+                  : "City / Branch code (auto)"
+              }
               dir="ltr"
               value={code}
-              onChange={(e) => {
-                setIsCodeTouched(true);
-                setCode(e.target.value.toUpperCase());
-              }}
-              placeholder="CAI-01"
+              readOnly
+              className="cursor-not-allowed bg-slate-50 font-mono text-slate-600"
+              placeholder="CAI"
               required
             />
           </div>
