@@ -20,6 +20,10 @@ import { RevixSelect } from "@/components/ui/RevixSelect";
 import { CustomerFormModal } from "./CustomerFormModal";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { reservationHref } from "@/lib/workspace/resourceRoutes";
+import {
+  filterBookableVariants,
+  isVehicleReadyForBooking,
+} from "@/lib/fleet/variantReadiness";
 
 interface CreateReservationPageProps {
   isRtl: boolean;
@@ -126,21 +130,25 @@ export function CreateReservationPage({ isRtl }: CreateReservationPageProps) {
       .slice(0, 12);
   }, [customers, customerQuery]);
 
+  const bookableVariants = useMemo(
+    () => filterBookableVariants(variants, vehicles),
+    [variants, vehicles],
+  );
+
   const availableBranches = useMemo(() => {
     if (!variantId) return branches;
+    const selectedVar = variants.find((item) => item.id === variantId);
     const branchIdsWithVariant = new Set(
       vehicles
         .filter(
           (v) =>
             v.variantId === variantId &&
-            Boolean(v.branchId) &&
-            v.status !== "maintenance" &&
-            v.status !== "out_of_service",
+            isVehicleReadyForBooking(v, selectedVar),
         )
         .map((v) => v.branchId as string),
     );
     return branches.filter((b) => branchIdsWithVariant.has(b.id));
-  }, [branches, vehicles, variantId]);
+  }, [branches, vehicles, variants, variantId]);
 
   const effectiveBranchId =
     branchId && availableBranches.some((b) => b.id === branchId)
@@ -472,8 +480,16 @@ export function CreateReservationPage({ isRtl }: CreateReservationPageProps) {
               <RevixSelect
                 value={variantId}
                 onChange={(e) => setVariantId(e.target.value)}
-                placeholder={isRtl ? "اختر الفئة" : "Select variant"}
-                options={variants.map((v) => ({
+                placeholder={
+                  bookableVariants.length === 0
+                    ? isRtl
+                      ? "لا توجد فئات جاهزة للحجز"
+                      : "No bookable variants ready"
+                    : isRtl
+                      ? "اختر الفئة"
+                      : "Select variant"
+                }
+                options={bookableVariants.map((v) => ({
                   value: v.id,
                   label: `${v.make} ${v.model} ${v.modelYear}${v.trim ? ` ${v.trim}` : ""}`,
                 }))}

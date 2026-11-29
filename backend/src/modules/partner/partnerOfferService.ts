@@ -475,12 +475,13 @@ export class PartnerOfferService {
       if (!v.branchId) continue;
       const ref = branchRefById.get(v.branchId);
       if (!ref) continue;
-      if (v.status === "maintenance" || v.status === "out_of_service") continue;
+      if (v.status !== "available") continue;
 
       const variant = v.variant;
       if (!variant) continue;
 
-      // Strict completeness check: photo + specifications + pricing required
+      // Strict completeness check: photo + specifications + pricing + inclusions required
+      if (!Array.isArray(v.inclusions) || v.inclusions.length === 0) continue;
       const fullVariantName = `${variant.make} ${variant.model}${variant.trim ? ` ${variant.trim}` : ""} ${variant.modelYear}`.toLowerCase();
       const shortVariantName = `${variant.make} ${variant.model} ${variant.modelYear}`.toLowerCase();
       const makeModelName = `${variant.make} ${variant.model}`.trim().toLowerCase();

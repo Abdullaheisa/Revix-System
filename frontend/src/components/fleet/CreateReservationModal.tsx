@@ -15,6 +15,7 @@ import { FormInput } from "@/components/ui/FormField";
 import { RevixSelect } from "@/components/ui/RevixSelect";
 import { StudioModal } from "@/components/shared/workspace";
 import { getApiErrorMessage } from "@/lib/api/errors";
+import { filterBookableVariants } from "@/lib/fleet/variantReadiness";
 
 interface CreateReservationModalProps {
   isOpen: boolean;
@@ -57,6 +58,11 @@ export function CreateReservationModal({
   const [returnTime, setReturnTime] = useState("10:00");
   const [notes, setNotes] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const bookableVariants = useMemo(
+    () => filterBookableVariants(variants, vehicles),
+    [variants, vehicles],
+  );
 
   const effectiveBranchId = branchId || branches[0]?.id || "";
   const activeBranch = branches.find((b) => b.id === effectiveBranchId) ?? branches[0];
@@ -237,8 +243,16 @@ export function CreateReservationModal({
             <RevixSelect
               value={variantId}
               onChange={(e) => setVariantId(e.target.value)}
-              placeholder={isRtl ? "اختر الفئة" : "Select variant"}
-              options={variants.map((v) => ({
+              placeholder={
+                bookableVariants.length === 0
+                  ? isRtl
+                    ? "لا توجد فئات جاهزة للحجز"
+                    : "No bookable variants ready"
+                  : isRtl
+                    ? "اختر الفئة"
+                    : "Select variant"
+              }
+              options={bookableVariants.map((v) => ({
                 value: v.id,
                 label: `${v.make} ${v.model} ${v.modelYear}${v.trim ? ` ${v.trim}` : ""}`,
               }))}
