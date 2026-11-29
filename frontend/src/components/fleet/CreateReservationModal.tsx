@@ -15,7 +15,7 @@ import { FormInput } from "@/components/ui/FormField";
 import { RevixSelect } from "@/components/ui/RevixSelect";
 import { StudioModal } from "@/components/shared/workspace";
 import { getApiErrorMessage } from "@/lib/api/errors";
-import { filterBookableVariants } from "@/lib/fleet/variantReadiness";
+import { computeBookableSelection } from "@/lib/fleet/variantReadiness";
 
 interface CreateReservationModalProps {
   isOpen: boolean;
@@ -46,6 +46,7 @@ export function CreateReservationModal({
     return d.toISOString().slice(0, 10);
   }, []);
 
+  const [countryCode, setCountryCode] = useState("");
   const [branchId, setBranchId] = useState("");
   const [customerId, setCustomerId] = useState("");
   const [variantId, setVariantId] = useState("");
@@ -59,14 +60,85 @@ export function CreateReservationModal({
   const [notes, setNotes] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const bookableVariants = useMemo(
-    () => filterBookableVariants(variants, vehicles),
-    [variants, vehicles],
+  const {
+    availableCountries,
+    availableBranches,
+    availableVariants: bookableVariants,
+  } = useMemo(
+    () =>
+      computeBookableSelection({
+        variants,
+        vehicles,
+        branches,
+        countryCode,
+        branchId,
+        variantId,
+      }),
+    [variants, vehicles, branches, countryCode, branchId, variantId],
   );
 
-  const effectiveBranchId = branchId || branches[0]?.id || "";
-  const activeBranch = branches.find((b) => b.id === effectiveBranchId) ?? branches[0];
+  const effectiveBranchId =
+    branchId && availableBranches.some((b) => b.id === branchId)
+      ? branchId
+      : variantId && availableBranches.length === 1
+        ? availableBranches[0].id
+        : "";
+  const activeBranch =
+    availableBranches.find((b) => b.id === effectiveBranchId) ??
+    availableBranches[0] ??
+    branches[0];
   const currency = activeBranch?.currencyCode || wsCtx?.data?.company?.baseCurrency || "EGP";
+
+  function handleCountryChange(nextCountry: string) {
+    setCountryCode(nextCountry);
+    const next = computeBookableSelection({
+      variants,
+      vehicles,
+      branches,
+      countryCode: nextCountry,
+      branchId,
+      variantId,
+    });
+    if (branchId && !next.availableBranches.some((b) => b.id === branchId)) {
+      setBranchId("");
+    }
+    if (variantId && !next.availableVariants.some((v) => v.id === variantId)) {
+      setVariantId("");
+    }
+  }
+
+  function handleBranchChange(nextBranch: string) {
+    setBranchId(nextBranch);
+    const next = computeBookableSelection({
+      variants,
+      vehicles,
+      branches,
+      countryCode,
+      branchId: nextBranch,
+      variantId,
+    });
+    if (variantId && !next.availableVariants.some((v) => v.id === variantId)) {
+      setVariantId("");
+    }
+  }
+
+  function handleVariantChange(nextVariant: string) {
+    setVariantId(nextVariant);
+    const next = computeBookableSelection({
+      variants,
+      vehicles,
+      branches,
+      countryCode,
+      branchId,
+      variantId: nextVariant,
+    });
+    if (branchId && !next.availableBranches.some((b) => b.id === branchId)) {
+      setBranchId("");
+    }
+    if (countryCode && !next.availableCountries.some((c) => c.code === countryCode.toUpperCase())) {
+      setCountryCode("");
+    }
+  }
 
   const availableUnitsForVariant = useMemo(() => {
     if (!variantId) return 0;
@@ -189,13 +261,39 @@ export function CreateReservationModal({
 
           <div>
             <label className="mb-1 block font-semibold text-revix-dark">
+              {isRtl ? "الدولة" : "Country"}
+            </label>
+            <RevixSelect
+              value={countryCode}
+              onChange={(e) => handleCountryChange(e.target.value)}
+              placeholder={isRtl ? "كل الدول" : "All countries"}
+              options={[
+                { value: "", label: isRtl ? "كل الدول" : "All countries" },
+                ...availableCountries.map((c) => ({
+                  value: c.code,
+                  label: isRtl ? c.nameAr : c.nameEn,
+                })),
+              ]}
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block font-semibold text-revix-dark">
               {isRtl ? "فرع الاستلام *" : "Pickup Branch *"}
             </label>
             <RevixSelect
               value={effectiveBranchId}
-              onChange={(e) => setBranchId(e.target.value)}
-              placeholder={isRtl ? "اختر الفرع" : "Select branch"}
-              options={branches.map((b) => ({
+              onChange={(e) => handleBranchChange(e.target.value)}
+              placeholder={
+                availableBranches.length === 0
+                  ? isRtl
+                    ? "لا توجد فروع متاحة"
+                    : "No branches ready"
+                  : isRtl
+                    ? "اختر الفرع"
+                    : "Select branch"
+              }
+              options={availableBranches.map((b) => ({
                 value: b.id,
                 label: b.name,
               }))}
@@ -242,7 +340,7 @@ export function CreateReservationModal({
             </div>
             <RevixSelect
               value={variantId}
-              onChange={(e) => setVariantId(e.target.value)}
+              onChange={(e) => handleVariantChange(e.target.value)}
               placeholder={
                 bookableVariants.length === 0
                   ? isRtl

@@ -1,16 +1,17 @@
 import type { FleetVehicleDto, VehicleVariantDto } from "@/store/api/fleetApi";
+import type { BranchDto } from "@/store/api/workspaceApi";
+import { SUPPORTED_COUNTRIES } from "@/lib/workspace/countryCatalog";
 
 /**
- * Checks whether a fleet vehicle is ready for reservation / external booking:
+ * Checks whether a fleet vehicle is ready for internal system reservation:
  * - Assigned to a branch (not unassigned company stock)
  * - Status is "available" (ready)
  * - Has at least one pricing tier configured (> 0)
- * - Has inclusions / features configured
- * - Has photo and core variant specifications (seats, transmission, fuel)
+ * (Photos, inclusions, and full specs are strictly enforced on the Partner API.)
  */
 export function isVehicleReadyForBooking(
   vehicle: FleetVehicleDto,
-  variant?: VehicleVariantDto,
+  _variant?: VehicleVariantDto,
 ): boolean {
   if (!vehicle.branchId) return false;
   if (vehicle.status !== "available") return false;
@@ -21,40 +22,94 @@ export function isVehicleReadyForBooking(
     Number(vehicle.dailyRate8Plus || 0) > 0;
   if (!hasPricing) return false;
 
-  const hasInclusions =
-    Array.isArray(vehicle.inclusions) && vehicle.inclusions.length > 0;
-  if (!hasInclusions) return false;
-
-  if (!vehicle.photoUrl?.trim()) return false;
-
-  const targetVariant = variant ?? vehicle.variant;
-  if (!targetVariant) return false;
-
-  const seats = Number(targetVariant.seatingCapacity ?? vehicle.seats ?? 0);
-  const transmission = (targetVariant.transmission || vehicle.transmission || "").trim();
-  const fuel = (targetVariant.fuelType || vehicle.fuelType || "").trim();
-  if (seats <= 0 || !transmission || !fuel) return false;
-
   return true;
 }
 
+export interface BookableCountryOption {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+}
+
+export interface BookableSelectionResult {
+  readyVehicles: FleetVehicleDto[];
+  availableCountries: BookableCountryOption[];
+  availableBranches: BranchDto[];
+  availableVariants: VehicleVariantDto[];
+}
+
 /**
- * Filters variants down to only those with at least one branch-assigned, ready,
- * priced, featured, and fully specified vehicle.
+ * Computes bidirectionally filtered countries, branches, and variants so the user
+ * can select Country, Branch, or Variant in any order, while hiding any country,
+ * branch, or variant that has no ready/complete vehicles.
  */
-export function filterBookableVariants(
-  variants: VehicleVariantDto[],
-  vehicles: FleetVehicleDto[],
-): VehicleVariantDto[] {
-  const readyVariantIds = new Set<string>();
+export function computeBookableSelection(params: {
+  variants: VehicleVariantDto[];
+  vehicles: FleetVehicleDto[];
+  branches: BranchDto[];
+  countryCode: string;
+  branchId: string;
+  variantId: string;
+}): BookableSelectionResult {
+  const { variants, vehicles, branches, countryCode, branchId, variantId } = params;
   const variantById = new Map(variants.map((v) => [v.id, v]));
+  const branchById = new Map(branches.map((b) => [b.id, b]));
+  const normalizedCountry = countryCode.trim().toUpperCase();
 
-  for (const vehicle of vehicles) {
-    const variant = variantById.get(vehicle.variantId);
-    if (isVehicleReadyForBooking(vehicle, variant)) {
-      readyVariantIds.add(vehicle.variantId);
-    }
+  const readyVehicles = vehicles.filter((v) => {
+    if (!v.branchId || !branchById.has(v.branchId)) return false;
+    return isVehicleReadyForBooking(v, variantById.get(v.variantId));
+  });
+
+  // Countries that have at least one ready vehicle (narrowed by variantId if selected)
+  const countryCodesWithReady = new Set<string>();
+  for (const v of readyVehicles) {
+    if (variantId && v.variantId !== variantId) continue;
+    const branch = branchById.get(v.branchId as string);
+    const code = branch?.countryCode?.trim().toUpperCase();
+    if (code) countryCodesWithReady.add(code);
   }
+  const availableCountries: BookableCountryOption[] = Array.from(countryCodesWithReady)
+    .map((code) => {
+      const meta = SUPPORTED_COUNTRIES.find((c) => c.code === code);
+      return {
+        code,
+        nameEn: meta?.nameEn || code,
+        nameAr: meta?.nameAr || code,
+      };
+    })
+    .sort((a, b) => a.nameEn.localeCompare(b.nameEn));
 
-  return variants.filter((v) => readyVariantIds.has(v.id));
+  // Branches that have at least one ready vehicle (narrowed by countryCode and variantId)
+  const branchIdsWithReady = new Set<string>();
+  for (const v of readyVehicles) {
+    if (variantId && v.variantId !== variantId) continue;
+    branchIdsWithReady.add(v.branchId as string);
+  }
+  const availableBranches = branches.filter((b) => {
+    if (!branchIdsWithReady.has(b.id)) return false;
+    if (normalizedCountry && (b.countryCode || "").trim().toUpperCase() !== normalizedCountry) {
+      return false;
+    }
+    return true;
+  });
+
+  // Variants that have at least one ready vehicle (narrowed by countryCode and branchId)
+  const variantIdsWithReady = new Set<string>();
+  for (const v of readyVehicles) {
+    if (branchId && v.branchId !== branchId) continue;
+    if (normalizedCountry) {
+      const branch = branchById.get(v.branchId as string);
+      if ((branch?.countryCode || "").trim().toUpperCase() !== normalizedCountry) continue;
+    }
+    variantIdsWithReady.add(v.variantId);
+  }
+  const availableVariants = variants.filter((v) => variantIdsWithReady.has(v.id));
+
+  return {
+    readyVehicles,
+    availableCountries,
+    availableBranches,
+    availableVariants,
+  };
 }

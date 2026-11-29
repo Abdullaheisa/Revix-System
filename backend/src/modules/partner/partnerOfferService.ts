@@ -435,6 +435,9 @@ export class PartnerOfferService {
       (l) =>
         l.id.toLowerCase() === q ||
         l.code.toLowerCase() === q ||
+        l.city.toLowerCase() === q ||
+        l.name.toLowerCase() === q ||
+        l.nameAr.toLowerCase() === q ||
         l._branchRefs.some(
           (ref) => ref.branchId.toLowerCase() === q || ref.branchCode.toLowerCase() === q,
         ),

@@ -21,7 +21,7 @@ import { CustomerFormModal } from "./CustomerFormModal";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { reservationHref } from "@/lib/workspace/resourceRoutes";
 import {
-  filterBookableVariants,
+  computeBookableSelection,
   isVehicleReadyForBooking,
 } from "@/lib/fleet/variantReadiness";
 
@@ -90,6 +90,7 @@ export function CreateReservationPage({ isRtl }: CreateReservationPageProps) {
   const [isAddCustomerOpen, setIsAddCustomerOpen] = useState(false);
   const customerBoxRef = useRef<HTMLDivElement | null>(null);
 
+  const [countryCode, setCountryCode] = useState("");
   const [branchId, setBranchId] = useState("");
   const [variantId, setVariantId] = useState("");
   const [allowSimilar, setAllowSimilar] = useState(true);
@@ -130,35 +131,85 @@ export function CreateReservationPage({ isRtl }: CreateReservationPageProps) {
       .slice(0, 12);
   }, [customers, customerQuery]);
 
-  const bookableVariants = useMemo(
-    () => filterBookableVariants(variants, vehicles),
-    [variants, vehicles],
+  const {
+    availableCountries,
+    availableBranches,
+    availableVariants: bookableVariants,
+  } = useMemo(
+    () =>
+      computeBookableSelection({
+        variants,
+        vehicles,
+        branches,
+        countryCode,
+        branchId,
+        variantId,
+      }),
+    [variants, vehicles, branches, countryCode, branchId, variantId],
   );
-
-  const availableBranches = useMemo(() => {
-    if (!variantId) return branches;
-    const selectedVar = variants.find((item) => item.id === variantId);
-    const branchIdsWithVariant = new Set(
-      vehicles
-        .filter(
-          (v) =>
-            v.variantId === variantId &&
-            isVehicleReadyForBooking(v, selectedVar),
-        )
-        .map((v) => v.branchId as string),
-    );
-    return branches.filter((b) => branchIdsWithVariant.has(b.id));
-  }, [branches, vehicles, variants, variantId]);
 
   const effectiveBranchId =
     branchId && availableBranches.some((b) => b.id === branchId)
       ? branchId
-      : availableBranches[0]?.id || "";
+      : variantId && availableBranches.length === 1
+        ? availableBranches[0].id
+        : "";
   const activeBranch =
     availableBranches.find((b) => b.id === effectiveBranchId) ??
     availableBranches[0] ??
     branches[0];
   const currency = activeBranch?.currencyCode || wsCtx?.data?.company?.baseCurrency || "EGP";
+
+  function handleCountryChange(nextCountry: string) {
+    setCountryCode(nextCountry);
+    const next = computeBookableSelection({
+      variants,
+      vehicles,
+      branches,
+      countryCode: nextCountry,
+      branchId,
+      variantId,
+    });
+    if (branchId && !next.availableBranches.some((b) => b.id === branchId)) {
+      setBranchId("");
+    }
+    if (variantId && !next.availableVariants.some((v) => v.id === variantId)) {
+      setVariantId("");
+    }
+  }
+
+  function handleBranchChange(nextBranch: string) {
+    setBranchId(nextBranch);
+    const next = computeBookableSelection({
+      variants,
+      vehicles,
+      branches,
+      countryCode,
+      branchId: nextBranch,
+      variantId,
+    });
+    if (variantId && !next.availableVariants.some((v) => v.id === variantId)) {
+      setVariantId("");
+    }
+  }
+
+  function handleVariantChange(nextVariant: string) {
+    setVariantId(nextVariant);
+    const next = computeBookableSelection({
+      variants,
+      vehicles,
+      branches,
+      countryCode,
+      branchId,
+      variantId: nextVariant,
+    });
+    if (branchId && !next.availableBranches.some((b) => b.id === branchId)) {
+      setBranchId("");
+    }
+    if (countryCode && !next.availableCountries.some((c) => c.code === countryCode.toUpperCase())) {
+      setCountryCode("");
+    }
+  }
 
   const availableUnitsForVariant = useMemo(() => {
     if (!variantId) return 0;
@@ -457,8 +508,54 @@ export function CreateReservationPage({ isRtl }: CreateReservationPageProps) {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-            <div className="lg:col-span-2">
+          <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-3">
+              <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
+                {isRtl ? "الدولة" : "Country"}
+              </label>
+              <RevixSelect
+                value={countryCode}
+                onChange={(e) => handleCountryChange(e.target.value)}
+                placeholder={
+                  availableCountries.length === 0
+                    ? isRtl
+                      ? "لا توجد دول متاحة"
+                      : "No countries ready"
+                    : isRtl
+                      ? "كل الدول"
+                      : "All countries"
+                }
+                options={[
+                  { value: "", label: isRtl ? "كل الدول" : "All countries" },
+                  ...availableCountries.map((c) => ({
+                    value: c.code,
+                    label: isRtl ? c.nameAr : c.nameEn,
+                  })),
+                ]}
+              />
+            </div>
+
+            <div className="lg:col-span-3">
+              <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
+                {isRtl ? "فرع الاستلام *" : "Pickup Branch *"}
+              </label>
+              <RevixSelect
+                value={effectiveBranchId}
+                onChange={(e) => handleBranchChange(e.target.value)}
+                placeholder={
+                  availableBranches.length === 0
+                    ? isRtl
+                      ? "لا توجد فروع متاحة"
+                      : "No branches ready"
+                    : isRtl
+                      ? "اختر الفرع"
+                      : "Select branch"
+                }
+                options={availableBranches.map((b) => ({ value: b.id, label: b.name }))}
+              />
+            </div>
+
+            <div className="lg:col-span-4">
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label className="text-xs font-semibold text-revix-dark">
                   {isRtl ? "الفئة المطلوبة (Variant) *" : "Vehicle Variant *"}
@@ -479,7 +576,7 @@ export function CreateReservationPage({ isRtl }: CreateReservationPageProps) {
               </div>
               <RevixSelect
                 value={variantId}
-                onChange={(e) => setVariantId(e.target.value)}
+                onChange={(e) => handleVariantChange(e.target.value)}
                 placeholder={
                   bookableVariants.length === 0
                     ? isRtl
@@ -496,27 +593,7 @@ export function CreateReservationPage({ isRtl }: CreateReservationPageProps) {
               />
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
-                {isRtl ? "فرع الاستلام *" : "Pickup Branch *"}
-              </label>
-              <RevixSelect
-                value={effectiveBranchId}
-                onChange={(e) => setBranchId(e.target.value)}
-                placeholder={
-                  variantId && availableBranches.length === 0
-                    ? isRtl
-                      ? "لا توجد فروع متاحة لهذه الفئة"
-                      : "No branches have this variant"
-                    : isRtl
-                      ? "اختر الفرع"
-                      : "Select branch"
-                }
-                options={availableBranches.map((b) => ({ value: b.id, label: b.name }))}
-              />
-            </div>
-
-            <div>
+            <div className="lg:col-span-2">
               <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
                 {isRtl ? "مصدر الحجز" : "Booking Source"}
               </label>
@@ -532,7 +609,7 @@ export function CreateReservationPage({ isRtl }: CreateReservationPageProps) {
               />
             </div>
 
-            <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-revix-border bg-revix-surface/40 px-3 sm:col-span-2 lg:col-span-4">
+            <label className="flex h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-revix-border bg-revix-surface/40 px-3 sm:col-span-2 lg:col-span-12">
               <input
                 type="checkbox"
                 checked={allowSimilar}
