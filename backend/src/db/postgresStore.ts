@@ -5599,6 +5599,65 @@ export class PostgresAuthDataStore implements AuthDataStore {
     return total;
   }
 
+  private readCgroupNumber(filePath: string): number | null {
+    try {
+      if (!fs.existsSync(filePath)) return null;
+      const raw = fs.readFileSync(filePath, "utf8").trim();
+      if (!raw || raw === "max") return null;
+      const val = Number(raw);
+      return Number.isFinite(val) && val > 0 ? val : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private getContainerRamStats(): { ramTotalBytes: number; ramUsedBytes: number } {
+    const hostTotal = os.totalmem();
+    const hostUsed = Math.max(0, hostTotal - os.freemem());
+
+    // Linux cgroup v2 (Render, Railway, Docker, Kubernetes)
+    const v2Max = this.readCgroupNumber("/sys/fs/cgroup/memory.max");
+    const v2Cur = this.readCgroupNumber("/sys/fs/cgroup/memory.current");
+    if (v2Max != null && v2Max < hostTotal && v2Cur != null) {
+      return { ramTotalBytes: v2Max, ramUsedBytes: Math.min(v2Cur, v2Max) };
+    }
+
+    // Linux cgroup v1 fallback
+    const v1Max = this.readCgroupNumber("/sys/fs/cgroup/memory/memory.limit_in_bytes");
+    const v1Cur = this.readCgroupNumber("/sys/fs/cgroup/memory/memory.usage_in_bytes");
+    if (v1Max != null && v1Max < hostTotal && v1Cur != null) {
+      return { ramTotalBytes: v1Max, ramUsedBytes: Math.min(v1Cur, v1Max) };
+    }
+
+    return { ramTotalBytes: hostTotal, ramUsedBytes: hostUsed };
+  }
+
+  private getContainerCpuCores(): number {
+    const hostCores = os.cpus().length;
+    try {
+      // cgroup v2: "<quota> <period>"
+      if (fs.existsSync("/sys/fs/cgroup/cpu.max")) {
+        const [qRaw, pRaw] = fs.readFileSync("/sys/fs/cgroup/cpu.max", "utf8").trim().split(/\s+/);
+        if (qRaw && qRaw !== "max" && pRaw) {
+          const quota = Number(qRaw);
+          const period = Number(pRaw);
+          if (quota > 0 && period > 0) {
+            return Number(Math.min(hostCores, quota / period).toFixed(2));
+          }
+        }
+      }
+      // cgroup v1
+      const quota = this.readCgroupNumber("/sys/fs/cgroup/cpu/cpu.cfs_quota_us");
+      const period = this.readCgroupNumber("/sys/fs/cgroup/cpu/cpu.cfs_period_us");
+      if (quota != null && period != null && quota > 0 && period > 0) {
+        return Number(Math.min(hostCores, quota / period).toFixed(2));
+      }
+    } catch {
+      // Fallback to host cores
+    }
+    return hostCores;
+  }
+
   async getPlatformServerTelemetry(
     uploadsDir: string,
   ): Promise<import("./contracts/workspace.ts").PlatformServerTelemetry> {
@@ -5606,13 +5665,12 @@ export class PostgresAuthDataStore implements AuthDataStore {
       `SELECT pg_database_size(current_database())::bigint::text AS db_size`,
     );
     const dbSizeBytes = Number(dbRes.rows[0]?.db_size || 0);
-    const ramTotalBytes = os.totalmem();
-    const ramFreeBytes = os.freemem();
+    const { ramTotalBytes, ramUsedBytes } = this.getContainerRamStats();
     return {
-      cpuCores: os.cpus().length,
+      cpuCores: this.getContainerCpuCores(),
       loadAvg1m: Number((os.loadavg()[0] ?? 0).toFixed(2)),
       ramTotalBytes,
-      ramUsedBytes: Math.max(0, ramTotalBytes - ramFreeBytes),
+      ramUsedBytes,
       processRssBytes: process.memoryUsage().rss,
       dbSizeBytes,
       uploadsDiskBytes: this.getDirectorySizeBytes(uploadsDir),

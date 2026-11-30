@@ -107,22 +107,38 @@ export function PlatformResourcesView({ isRtl }: PlatformResourcesViewProps) {
               items={[
                 {
                   label: isRtl ? "المعالج (CPU) / التشغيل" : "CPU Cores / Uptime",
-                  value: `${telemetry.cpuCores} Cores · ${Math.floor(telemetry.uptimeSeconds / 3600)}h ${Math.floor((telemetry.uptimeSeconds % 3600) / 60)}m`,
+                  value: (
+                    <span dir="ltr" className="inline-block">
+                      {`${telemetry.cpuCores} Cores · ${Math.floor(telemetry.uptimeSeconds / 3600)}h ${Math.floor((telemetry.uptimeSeconds % 3600) / 60)}m`}
+                    </span>
+                  ),
                   valueClassName: "font-mono font-bold text-revix-dark",
                 },
                 {
                   label: isRtl ? "الرامات (RAM)" : "System RAM",
-                  value: `${formatStorageBytes(telemetry.ramUsedBytes)} / ${formatStorageBytes(telemetry.ramTotalBytes)} (${ramPct}%)`,
+                  value: (
+                    <span dir="ltr" className="inline-block">
+                      {`${formatStorageBytes(telemetry.ramUsedBytes)} / ${formatStorageBytes(telemetry.ramTotalBytes)} (${ramPct}%)`}
+                    </span>
+                  ),
                   valueClassName: "font-mono font-bold text-revix-primary",
                 },
                 {
                   label: isRtl ? "حجم قاعدة البيانات (PostgreSQL)" : "PostgreSQL DB Size",
-                  value: formatStorageBytes(telemetry.dbSizeBytes),
+                  value: (
+                    <span dir="ltr" className="inline-block">
+                      {formatStorageBytes(telemetry.dbSizeBytes)}
+                    </span>
+                  ),
                   valueClassName: "font-mono font-bold text-revix-dark",
                 },
                 {
                   label: isRtl ? "استهلاك Node RSS / ملفات القرص" : "Node RSS / Uploads Disk",
-                  value: `${formatStorageBytes(telemetry.processRssBytes)} / ${formatStorageBytes(telemetry.uploadsDiskBytes)}`,
+                  value: (
+                    <span dir="ltr" className="inline-block">
+                      {`${formatStorageBytes(telemetry.processRssBytes)} / ${formatStorageBytes(telemetry.uploadsDiskBytes)}`}
+                    </span>
+                  ),
                   valueClassName: "font-mono font-semibold text-revix-dark",
                 },
               ]}
