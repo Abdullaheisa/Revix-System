@@ -88,7 +88,9 @@ export function CustomerDetailPage({
   const { data: ctx } = useGetWorkspaceContextQuery();
   const currency = ctx?.data?.company?.baseCurrency || "EGP";
 
-  const [activeTab, setActiveTab] = useState<"overview" | "contracts">("overview");
+  const [activeTab, setActiveTab] = useState<
+    "overview" | "contracts" | "finance" | "movements"
+  >("overview");
   const [printingContract, setPrintingContract] =
     useState<RentalContractDto | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -105,14 +107,19 @@ export function CustomerDetailPage({
     const completed = customerContracts.filter(
       (c) => c.status === "completed",
     ).length;
-    const totalSpent = customerContracts
-      .filter((c) => c.status !== "cancelled")
-      .reduce((acc, c) => acc + Number(c.totalAmount || 0), 0);
+    const valid = customerContracts.filter((c) => c.status !== "cancelled");
+    const totalSpent = valid.reduce((acc, c) => acc + Number(c.totalAmount || 0), 0);
+    const totalPaid = valid.reduce((acc, c) => acc + Number(c.paidAmount || 0), 0);
+    const totalRemaining = Math.max(0, totalSpent - totalPaid);
+    const totalDeposits = valid.reduce((acc, c) => acc + Number(c.depositAmount || 0), 0);
     return {
       total: customerContracts.length,
       active,
       completed,
       totalSpent,
+      totalPaid,
+      totalRemaining,
+      totalDeposits,
     };
   }, [customerContracts]);
 
@@ -171,11 +178,9 @@ export function CustomerDetailPage({
       >
         {[
           { id: "overview" as const, label: isRtl ? "نظرة عامة" : "Overview" },
-          {
-            id: "contracts" as const,
-            label: isRtl ? "العقود والتحركات" : "Contracts & Movements",
-            count: customerContracts.length,
-          },
+          { id: "contracts" as const, label: isRtl ? "العقود" : "Contracts" },
+          { id: "finance" as const, label: isRtl ? "المالية" : "Finance" },
+          { id: "movements" as const, label: isRtl ? "الحركات" : "Movements" },
         ].map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -190,11 +195,6 @@ export function CustomerDetailPage({
               }`}
             >
               <span>{tab.label}</span>
-              {tab.count !== undefined && (
-                <span className="rounded bg-revix-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-revix-secondary">
-                  {tab.count}
-                </span>
-              )}
             </button>
           );
         })}
@@ -269,16 +269,9 @@ export function CustomerDetailPage({
         {activeTab === "contracts" && (
           <section className="overflow-hidden rounded-xl border border-revix-border bg-revix-white">
           <div className="flex items-center justify-between border-b border-revix-border bg-revix-surface/75 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-revix-dark">
-                {isRtl
-                  ? "العقود وتحركات استلام وتسليم السيارات"
-                  : "Contracts & Vehicle Handover History"}
-              </h2>
-              <span className="rounded-md bg-white px-2 py-0.5 font-mono text-xs font-semibold text-revix-secondary">
-                {customerContracts.length}
-              </span>
-            </div>
+            <h2 className="text-sm font-bold text-revix-dark">
+              {isRtl ? "عقود العميل" : "Customer Contracts"}
+            </h2>
           </div>
 
           <DataTable className="text-xs">
@@ -367,7 +360,14 @@ export function CustomerDetailPage({
                         {c.endDate}
                       </td>
                       <td className="whitespace-nowrap px-3.5 py-3 text-center font-mono font-semibold text-revix-dark">
-                        {c.totalDays} {isRtl ? "يوم" : "d"}
+                        {c.totalDays}{" "}
+                        {isRtl
+                          ? c.totalDays === 1
+                            ? "يوم"
+                            : "أيام"
+                          : c.totalDays === 1
+                            ? "Day"
+                            : "Days"}
                       </td>
                       <td className="whitespace-nowrap px-3.5 py-3 font-mono font-bold text-revix-dark" dir="ltr">
                         {Number(c.totalAmount).toLocaleString()} {c.currencyCode || currency}
@@ -403,6 +403,220 @@ export function CustomerDetailPage({
             </tbody>
           </DataTable>
         </section>
+        )}
+
+        {activeTab === "finance" && (
+          <div className="space-y-4">
+            <DetailTileGrid
+              columns={4}
+              items={[
+                {
+                  label: isRtl ? "إجمالي العقود" : "Total Billed",
+                  value: `${stats.totalSpent.toLocaleString()} ${currency}`,
+                  valueClassName: "font-mono font-bold text-revix-dark",
+                },
+                {
+                  label: isRtl ? "إجمالي المدفوع" : "Total Paid",
+                  value: `${stats.totalPaid.toLocaleString()} ${currency}`,
+                  valueClassName: "font-mono font-bold text-emerald-700",
+                },
+                {
+                  label: isRtl ? "المتبقي" : "Remaining Balance",
+                  value: `${stats.totalRemaining.toLocaleString()} ${currency}`,
+                  valueClassName: "font-mono font-bold text-amber-600",
+                },
+                {
+                  label: isRtl ? "إجمالي التأمين (الديبوزت)" : "Total Deposits",
+                  value: `${stats.totalDeposits.toLocaleString()} ${currency}`,
+                  valueClassName: "font-mono font-bold text-revix-primary",
+                },
+              ]}
+            />
+
+            <section className="overflow-hidden rounded-xl border border-revix-border bg-revix-white">
+              <div className="border-b border-revix-border bg-revix-surface/75 px-4 py-3">
+                <h2 className="text-sm font-bold text-revix-dark">
+                  {isRtl ? "الملخص المالي للعقود" : "Contract Financial Breakdown"}
+                </h2>
+              </div>
+              <DataTable className="text-xs">
+                <thead>
+                  <tr className="border-b border-revix-border bg-revix-surface/70 font-semibold text-revix-secondary">
+                    <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                      {isRtl ? "رقم العقد" : "Contract #"}
+                    </th>
+                    <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                      {isRtl ? "الإجمالي" : "Total"}
+                    </th>
+                    <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                      {isRtl ? "المدفوع" : "Paid"}
+                    </th>
+                    <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                      {isRtl ? "المتبقي" : "Remaining"}
+                    </th>
+                    <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                      {isRtl ? "الديبوزت" : "Deposit"}
+                    </th>
+                    <th className="whitespace-nowrap px-3.5 py-2.5 text-center">
+                      {isRtl ? "الحالة" : "Status"}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-revix-border/60">
+                  {customerContracts.length === 0 ? (
+                    <TableEmptyRow
+                      colSpan={6}
+                      title={isRtl ? "لا توجد حركات مالية" : "No financial records"}
+                      description={
+                        isRtl
+                          ? "ستظهر هنا تفاصيل المبالغ والدفعات الخاصة بعقود العميل."
+                          : "Contract totals, paid amounts, and balances will appear here."
+                      }
+                    />
+                  ) : (
+                    customerContracts.map((c) => {
+                      const st = STATUS_BADGE[c.status] || STATUS_BADGE.active;
+                      const cCurr = c.currencyCode || currency;
+                      const rem = Math.max(
+                        0,
+                        Number(c.totalAmount || 0) - Number(c.paidAmount || 0),
+                      );
+                      return (
+                        <tr key={c.id} className="hover:bg-revix-surface/40">
+                          <td className="whitespace-nowrap px-3.5 py-3">
+                            <Link
+                              href={rentalContractHref(c.id)}
+                              className="font-mono font-bold text-revix-primary hover:underline"
+                              dir="ltr"
+                            >
+                              {c.contractNumber}
+                            </Link>
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-3 font-mono font-bold text-revix-dark" dir="ltr">
+                            {Number(c.totalAmount || 0).toLocaleString()} {cCurr}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-3 font-mono font-bold text-emerald-700" dir="ltr">
+                            {Number(c.paidAmount || 0).toLocaleString()} {cCurr}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-3 font-mono font-bold text-amber-600" dir="ltr">
+                            {rem.toLocaleString()} {cCurr}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-3 font-mono text-revix-secondary" dir="ltr">
+                            {Number(c.depositAmount || 0).toLocaleString()} {cCurr}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-3 text-center">
+                            <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${st.cls}`}>
+                              {isRtl ? st.ar : st.en}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </DataTable>
+            </section>
+          </div>
+        )}
+
+        {activeTab === "movements" && (
+          <section className="overflow-hidden rounded-xl border border-revix-border bg-revix-white">
+            <div className="border-b border-revix-border bg-revix-surface/75 px-4 py-3">
+              <h2 className="text-sm font-bold text-revix-dark">
+                {isRtl ? "حركات استلام وتسليم السيارات" : "Vehicle Handover & Return Movements"}
+              </h2>
+            </div>
+            <DataTable className="text-xs">
+              <thead>
+                <tr className="border-b border-revix-border bg-revix-surface/70 font-semibold text-revix-secondary">
+                  <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                    {isRtl ? "رقم العقد" : "Contract #"}
+                  </th>
+                  <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                    {isRtl ? "رقم اللوحة" : "Plate No."}
+                  </th>
+                  <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                    {isRtl ? "السيارة" : "Vehicle"}
+                  </th>
+                  <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                    {isRtl ? "تاريخ الاستلام" : "Pickup Date"}
+                  </th>
+                  <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                    {isRtl ? "عداد الاستلام" : "Pickup ODO"}
+                  </th>
+                  <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                    {isRtl ? "تاريخ العودة" : "Return Date"}
+                  </th>
+                  <th className="whitespace-nowrap px-3.5 py-2.5 text-start">
+                    {isRtl ? "عداد العودة" : "Return ODO"}
+                  </th>
+                  <th className="whitespace-nowrap px-3.5 py-2.5 text-center">
+                    {isRtl ? "الحالة الفنية" : "Condition"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-revix-border/60">
+                {customerContracts.length === 0 ? (
+                  <TableEmptyRow
+                    colSpan={8}
+                    title={isRtl ? "لا توجد تحركات مسجلة" : "No vehicle movements"}
+                    description={
+                      isRtl
+                        ? "ستظهر هنا تفاصيل استلام وتسليم السيارات وعدادات الكيلومتر."
+                        : "Pickup and return odometer readings and vehicle conditions will appear here."
+                    }
+                  />
+                ) : (
+                  customerContracts.map((c) => (
+                    <tr key={c.id} className="hover:bg-revix-surface/40">
+                      <td className="whitespace-nowrap px-3.5 py-3">
+                        <Link
+                          href={rentalContractHref(c.id)}
+                          className="font-mono font-bold text-revix-primary hover:underline"
+                          dir="ltr"
+                        >
+                          {c.contractNumber}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-3.5 py-3">
+                        <Link
+                          href={vehicleHref(c.vehicleId)}
+                          className="inline-block rounded border border-revix-border bg-revix-surface px-2 py-0.5 font-mono text-[11px] font-bold text-revix-dark hover:border-revix-primary/40 hover:text-revix-primary"
+                        >
+                          {c.vehiclePlate || "—"}
+                        </Link>
+                      </td>
+                      <td className="px-3.5 py-3">
+                        <Link
+                          href={vehicleHref(c.vehicleId)}
+                          className="font-semibold text-revix-dark hover:text-revix-primary hover:underline"
+                        >
+                          {c.vehicleName || "—"}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-3.5 py-3 font-mono text-revix-secondary">
+                        {c.startDate}
+                      </td>
+                      <td className="whitespace-nowrap px-3.5 py-3 font-mono text-revix-dark" dir="ltr">
+                        {Number(c.pickupOdometer || 0).toLocaleString()} km
+                      </td>
+                      <td className="whitespace-nowrap px-3.5 py-3 font-mono text-revix-secondary">
+                        {c.returnedAt ? c.returnedAt.slice(0, 10) : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3.5 py-3 font-mono text-revix-dark" dir="ltr">
+                        {c.returnOdometer != null
+                          ? `${Number(c.returnOdometer).toLocaleString()} km`
+                          : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3.5 py-3 text-center">
+                        {renderConditionBadge(c.returnCondition, isRtl)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </DataTable>
+          </section>
         )}
       </div>
 

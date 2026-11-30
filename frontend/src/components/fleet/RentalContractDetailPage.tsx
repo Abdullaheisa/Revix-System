@@ -310,21 +310,20 @@ export function RentalContractDetailPage({
             label: isRtl ? "بيانات السيارة" : "Vehicle Details",
           },
           {
-            id: "finance" as const,
-            label: isRtl ? "المالية" : "Finance",
+            id: "extension" as const,
+            label: isRtl ? "التمديد" : "Extension",
           },
           {
             id: "financials" as const,
             label: isRtl ? "المدفوعات" : "Payments",
           },
           {
-            id: "extension" as const,
-            label: isRtl ? "التمديد" : "Extension",
+            id: "finance" as const,
+            label: isRtl ? "المالية" : "Finance",
           },
           {
             id: "activity" as const,
-            label: isRtl ? "سجل الموظفين" : "Staff & Activity",
-            count: auditLogs.length,
+            label: isRtl ? "الموظفون والسجل" : "Staff & Activity",
           },
         ].map((tab) => {
           const isActive = activeTab === tab.id;
@@ -340,17 +339,6 @@ export function RentalContractDetailPage({
               }`}
             >
               <span>{tab.label}</span>
-              {"count" in tab && tab.count !== undefined && (
-                <span
-                  className={`rounded-md px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${
-                    isActive
-                      ? "bg-emerald-50 text-revix-primary"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              )}
             </button>
           );
         })}
@@ -359,7 +347,7 @@ export function RentalContractDetailPage({
       {activeTab === "contract" && (
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0.5">
           <SectionCard
-            title={isRtl ? "بيانات العقد والموظف المسؤول" : "Contract & Staff Summary"}
+            title={isRtl ? "ملخص بيانات العقد" : "Contract Summary"}
             rightSlot={
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -431,20 +419,29 @@ export function RentalContractDetailPage({
                 {
                   label: isRtl ? "حد الكيلومتر اليومي" : "Daily KM Limit",
                   value:
-                    contract.vehicleDailyKmLimit != null
+                    contract.vehicleDailyKmLimit != null &&
+                    Number(contract.vehicleDailyKmLimit) > 0
                       ? `${Number(contract.vehicleDailyKmLimit).toLocaleString()} km`
                       : isRtl
                         ? "مفتوح"
                         : "Unlimited",
                 },
-                {
-                  label: isRtl ? "الموظف منشئ العقد" : "Created by Employee",
-                  value: contract.createdByUserName || "—",
-                },
-                {
-                  label: isRtl ? "الموظف المستلم" : "Received by",
-                  value: contract.receivedByUserName || "—",
-                },
+                ...(contract.vehicleDailyKmLimit != null &&
+                Number(contract.vehicleDailyKmLimit) > 0
+                  ? [
+                      {
+                        label: isRtl ? "تكلفة الكيلومتر الزيادة" : "Extra KM Cost",
+                        value: (
+                          <span className="font-mono font-bold" dir="ltr">
+                            {contract.vehicleExtraKmRate != null &&
+                            Number(contract.vehicleExtraKmRate) > 0
+                              ? `${Number(contract.vehicleExtraKmRate).toLocaleString()} ${currency} / km`
+                              : "—"}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   label: isRtl ? "توقيع العميل" : "Customer Signature",
                   value: contract.signedAt

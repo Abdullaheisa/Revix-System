@@ -244,7 +244,14 @@ export function RentalContractsPanel({ isRtl }: RentalContractsPanelProps) {
                     {c.endDate}
                   </td>
                   <td className="py-2.5 px-3 text-center font-mono font-semibold text-revix-dark whitespace-nowrap">
-                    {c.totalDays} {isRtl ? "يوم" : "d"}
+                    {c.totalDays}{" "}
+                    {isRtl
+                      ? c.totalDays === 1
+                        ? "يوم"
+                        : "أيام"
+                      : c.totalDays === 1
+                        ? "Day"
+                        : "Days"}
                   </td>
                   <td className="py-2.5 px-3 font-mono font-bold text-revix-dark whitespace-nowrap" dir="ltr">
                     {c.totalAmount.toLocaleString()} {c.currencyCode || ""}

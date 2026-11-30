@@ -156,15 +156,16 @@ function CustomerForm({
         <h3 className="text-xs font-bold uppercase tracking-wider text-revix-muted border-b border-revix-border/60 pb-2">
           {isRtl ? "الهوية ورخصة القيادة والجنسية" : "Identity, License & Nationality"}
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end">
           <FormInput
             label={isRtl ? "الرقم القومي / الجواز" : "National ID / Passport"}
             value={nationalId}
             onChange={(e) => setNationalId(e.target.value)}
             placeholder={isRtl ? "مثال: 29501011234567" : "e.g. 29501011234567"}
+            className="!h-10 !text-xs"
           />
           <div>
-            <label className="mb-1 block text-xs font-semibold text-revix-dark">
+            <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
               {isRtl ? "انتهاء البطاقة / الجواز" : "ID / Passport Expiry"}
             </label>
             <RevixDatePicker
@@ -172,6 +173,7 @@ function CustomerForm({
               minDate={today}
               value={nationalIdExpiry}
               onChange={(next) => setNationalIdExpiry(next)}
+              buttonClassName="!h-10 rounded-lg text-xs"
             />
           </div>
           <FormInput
@@ -179,9 +181,10 @@ function CustomerForm({
             value={driverLicenseNo}
             onChange={(e) => setDriverLicenseNo(e.target.value)}
             placeholder="DL-849201"
+            className="!h-10 !text-xs"
           />
           <div>
-            <label className="mb-1 block text-xs font-semibold text-revix-dark">
+            <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
               {isRtl ? "تاريخ انتهاء الرخصة" : "License Expiry"}
             </label>
             <RevixDatePicker
@@ -189,10 +192,11 @@ function CustomerForm({
               minDate={today}
               value={licenseExpiry}
               onChange={(next) => setLicenseExpiry(next)}
+              buttonClassName="!h-10 rounded-lg text-xs"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-revix-dark">
+            <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
               {isRtl ? "الجنسية" : "Nationality"}
             </label>
             <RevixSelect
@@ -202,7 +206,7 @@ function CustomerForm({
               value={nationality}
               onChange={(e) => setNationality(e.target.value)}
               placeholder={isRtl ? "اختر الجنسية..." : "Select nationality..."}
-              buttonClassName="h-9 rounded-lg text-xs"
+              buttonClassName="!h-10 rounded-lg text-xs"
               options={nationalityOptions}
             />
           </div>
