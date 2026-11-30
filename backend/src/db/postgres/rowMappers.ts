@@ -8,6 +8,7 @@ export interface DbUserRow {
   email_verified_at: Date | null;
   status: UserStatus;
   signature_data_url?: string | null;
+  is_platform_admin?: boolean;
   created_at: Date;
   updated_at: Date;
 }
@@ -652,6 +653,7 @@ export function mapUserRow(row: DbUserRow): UserRecord {
       : null,
     status: row.status,
     signatureDataUrl: row.signature_data_url ?? null,
+    isPlatformAdmin: Boolean(row.is_platform_admin),
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };
@@ -705,6 +707,23 @@ export function mapCompanyRow(row: DbCompanyRow): CompanyRecord {
     partnerSlug: row.partner_slug ?? null,
     contractTermsAr: row.contract_terms_ar ?? null,
     contractTermsEn: row.contract_terms_en ?? null,
+    billingStatus: (row as DbCompanyRow & { billing_status?: CompanyRecord["billingStatus"] }).billing_status ?? "trial",
+    trialEndsAt: (row as DbCompanyRow & { trial_ends_at?: Date | null }).trial_ends_at
+      ? new Date((row as DbCompanyRow & { trial_ends_at?: Date | null }).trial_ends_at!)
+      : null,
+    paidUntil: (row as DbCompanyRow & { paid_until?: Date | null }).paid_until
+      ? new Date((row as DbCompanyRow & { paid_until?: Date | null }).paid_until!)
+      : null,
+    lastPaidAmount:
+      (row as DbCompanyRow & { last_paid_amount?: string | number | null }).last_paid_amount != null
+        ? Number((row as DbCompanyRow & { last_paid_amount?: string | number | null }).last_paid_amount)
+        : null,
+    lastPaidCurrency:
+      (row as DbCompanyRow & { last_paid_currency?: string | null }).last_paid_currency ?? null,
+    lastPaidAt: (row as DbCompanyRow & { last_paid_at?: Date | null }).last_paid_at
+      ? new Date((row as DbCompanyRow & { last_paid_at?: Date | null }).last_paid_at!)
+      : null,
+    billingNotes: (row as DbCompanyRow & { billing_notes?: string | null }).billing_notes ?? null,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };

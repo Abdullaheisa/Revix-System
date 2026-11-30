@@ -261,6 +261,12 @@ export function WorkspaceStudioShell({
 
   const lastRedirectPathnameRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    if (user?.isPlatformAdmin) {
+      router.replace("/platform-admin");
+    }
+  }, [user?.isPlatformAdmin, router]);
+
   // Guard: if current activeSection/activeSubPage is not in available sections, redirect to first ready page
   useEffect(() => {
     if (!company || !user || pendingUrlPush) return;
@@ -319,6 +325,10 @@ export function WorkspaceStudioShell({
     } catch {
       router.push("/login");
     }
+  }
+
+  if (user?.isPlatformAdmin) {
+    return null;
   }
 
   if (error && extractApiErrorCode(error) !== "UNAUTHORIZED" && extractApiErrorCode(error) !== "EMAIL_NOT_VERIFIED") {

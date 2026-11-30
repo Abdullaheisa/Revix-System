@@ -56,6 +56,7 @@ export interface LoginFormProps {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function LoginForm({
+  locale,
   isRtl,
   safeRedirectUrl,
   copy,
@@ -130,10 +131,15 @@ export function LoginForm({
     }
 
     try {
-      await login({
+      const res = await login({
         email: valid.cleanEmail,
         password,
       }).unwrap();
+
+      if (res?.data?.user?.isPlatformAdmin) {
+        window.location.assign(locale === "en" ? "/platform-admin" : `/${locale}/platform-admin`);
+        return;
+      }
 
       window.location.assign(safeRedirectUrl);
     } catch (err) {

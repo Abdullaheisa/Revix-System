@@ -8,6 +8,7 @@ export interface AuthUserDto {
   status: "active" | "disabled";
   companyId: string | null;
   signatureDataUrl?: string | null;
+  isPlatformAdmin?: boolean;
 }
 
 export interface SignupRequestDto {

@@ -27,7 +27,7 @@ export interface StudioTopBarProps {
   onLogout: () => void;
 }
 
-export function StudioTopBar({ isRtl, company, branches, activeBranch, isLoggingOut, onToggleMobileMenu, isAppLauncherOpen = false, onToggleAppLauncher, onGoHome, onSelectBranch, onOpenCommandPalette, onLogout }: StudioTopBarProps) {
+export function StudioTopBar({ isRtl, company, user, branches, activeBranch, isLoggingOut, onToggleMobileMenu, isAppLauncherOpen = false, onToggleAppLauncher, onGoHome, onSelectBranch, onOpenCommandPalette, onLogout }: StudioTopBarProps) {
   return (
     <header className="z-40 flex h-[48px] shrink-0 items-center justify-between border-b border-revix-border bg-revix-white px-3 sm:px-4">
       {/* =================================================== */}

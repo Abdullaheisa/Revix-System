@@ -1,5 +1,5 @@
 import type { ActionTokenRecord, ActionTokenType, AuditLogInput, AuditLogRecord, SessionRecord, UserRecord, UserStatus } from "./contracts/auth.ts";
-import type { BranchRecord, CompanyOperatingMode, CompanyRecord, CreateBranchInput, CreateCompanyInput, InsuranceCompanyRecord, PartnerApiKeyRecord, PartnerApiKeyStatus, UpdateBranchInput, UpdateCompanyInput } from "./contracts/workspace.ts";
+import type { BranchRecord, CompanyBillingStatus, CompanyOperatingMode, CompanyRealResourceMetrics, CompanyRecord, CompanyResourceLimitsRecord, CreateBranchInput, CreateCompanyInput, InsuranceCompanyRecord, PartnerApiKeyRecord, PartnerApiKeyStatus, PlatformCompanyOverviewRow, PlatformCompanyPaymentRecord, PlatformInvoiceRecord, PlatformInvoiceStatus, PlatformServerTelemetry, PlatformUserDetail, PlatformUserOverviewRow, RecordPlatformPaymentInput, UpdateBranchInput, UpdateCompanyInput } from "./contracts/workspace.ts";
 import type { CompanyMembershipRecord, CompanyRoleRecord, CreateCompanyMembershipInput, CreateCompanyRoleInput, CreateEmployeeInvitationInput, EmployeeInvitationRecord, UpdateCompanyMembershipInput, UpdateCompanyRoleInput } from "./contracts/team.ts";
 import type { CompanyNetworkInvitationRecord, CompanyNetworkLinkRecord, CreateNetworkInvitationInput, CreateNetworkLinkInput, NetworkInvitationStatus, NetworkLinkStatus, NetworkPermittedBranchRecord } from "./contracts/network.ts";
 import type { CreateFleetPriceListInput, CreateFleetVehicleInput, CreateRentalInclusionInput, CreateVehicleBodyStyleInput, CreateVehicleColorInput, CreateVehiclePhotoInput, CreateVehicleVariantInput, DriverRecord, FleetPriceListRecord, FleetVehicleFilterOptions, FleetVehicleRecord, FleetVehicleStatus, RentalInclusionRecord, UpdateFleetPriceListInput, UpdateFleetVehicleInput, UpdateRentalInclusionInput, UpdateVehicleVariantInput, VehicleBodyStyleRecord, VehicleCategory, VehicleColorRecord, VehicleInspectionRecord, VehicleInsurancePolicyRecord, VehicleLifecycleProfile, VehicleMaintenanceLogRecord, VehicleMovementRecord, VehiclePhotoRecord, VehicleVariantRecord } from "./contracts/fleet.ts";
@@ -85,6 +85,71 @@ export interface AuthDataStore {
     operatingMode: CompanyOperatingMode,
     parentCompanyId?: string | null,
   ): Promise<CompanyRecord | null>;
+
+  // Platform Owner (Super Admin) monitoring & billing status
+  listPlatformCompanies(): Promise<PlatformCompanyOverviewRow[]>;
+  updateCompanyBillingStatus(
+    companyId: string,
+    patch: {
+      billingStatus?: CompanyBillingStatus;
+      trialEndsAt?: Date | null;
+      paidUntil?: Date | null;
+      billingNotes?: string | null;
+    },
+  ): Promise<CompanyRecord | null>;
+  recordPlatformCompanyPayment(
+    input: RecordPlatformPaymentInput,
+  ): Promise<{ company: CompanyRecord; payment: PlatformCompanyPaymentRecord } | null>;
+  listPlatformCompanyPayments(companyId?: string): Promise<PlatformCompanyPaymentRecord[]>;
+
+  // Platform Owner Console v2: Real metrics, Local Partners, Invoices & Limits
+  getPlatformCompanyDetail(
+    companyId: string,
+    uploadsDir: string,
+  ): Promise<{
+    overview: PlatformCompanyOverviewRow;
+    metrics: CompanyRealResourceMetrics;
+    treeMetrics: CompanyRealResourceMetrics | null;
+    localCompanies: Array<PlatformCompanyOverviewRow & { metrics: CompanyRealResourceMetrics }>;
+    parentCompany: { id: string; name: string } | null;
+    limits: CompanyResourceLimitsRecord;
+  } | null>;
+  getPlatformServerTelemetry(uploadsDir: string): Promise<PlatformServerTelemetry>;
+  listPlatformUsers(): Promise<PlatformUserOverviewRow[]>;
+  getPlatformUserDetail(userId: string): Promise<PlatformUserDetail | null>;
+  listPlatformInvoices(companyId?: string): Promise<PlatformInvoiceRecord[]>;
+  createPlatformInvoice(input: {
+    id: string;
+    companyId: string;
+    amount: number;
+    currency: string;
+    periodMonths: number;
+    dueDate: string;
+    notes?: string | null;
+    createdByUserId?: string | null;
+  }): Promise<PlatformInvoiceRecord | null>;
+  markPlatformInvoicePaid(input: {
+    invoiceId: string;
+    paymentMethod: import("./contracts/workspace.ts").PlatformPaymentMethod;
+    referenceNo?: string | null;
+    notes?: string | null;
+    recordedByUserId?: string | null;
+  }): Promise<{ invoice: PlatformInvoiceRecord; payment: PlatformCompanyPaymentRecord } | null>;
+  updatePlatformInvoiceStatus(
+    invoiceId: string,
+    status: PlatformInvoiceStatus,
+  ): Promise<PlatformInvoiceRecord | null>;
+  upsertCompanyResourceLimits(
+    companyId: string,
+    limits: {
+      maxBranches?: number | null;
+      maxVehicles?: number | null;
+      maxUsers?: number | null;
+      maxStorageMb?: number | null;
+      maxApiRequestsMonthly?: number | null;
+      notes?: string | null;
+    },
+  ): Promise<CompanyResourceLimitsRecord | null>;
 
   listBranchesByCompanyId(companyId: string): Promise<BranchRecord[]>;
   findBranchById(branchId: string): Promise<BranchRecord | null>;

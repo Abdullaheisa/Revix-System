@@ -1,5 +1,8 @@
 import { mapCompanyRoleRow, mapCompanyMembershipRow, mapEmployeeInvitationRow, mapNetworkLinkRow, mapPermittedBranchRow, mapNetworkInvitationRow, mapVehicleVariantRow, mapVendorRow, mapPurchaseOrderRow, mapPurchaseOrderItemRow, mapFleetVehicleRow, mapVehiclePhotoRow, mapRentalInclusionRow, mapUserRow, mapSessionRow, mapActionTokenRow, mapCompanyRow, mapBranchRow, type DbUserRow, type DbSessionRow, type DbActionTokenRow, type DbCompanyRow, type DbBranchRow, type DbCompanyRoleRow, type DbCompanyMembershipRow, type DbEmployeeInvitationRow, type DbNetworkLinkRow, type DbPermittedBranchRow, type DbNetworkInvitationRow, type DbVehicleVariantRow, type DbVendorRow, type DbPurchaseOrderRow, type DbPurchaseOrderItemRow, type DbFleetVehicleRow, type DbVehiclePhotoRow, type DbRentalInclusionRow } from "./postgres/rowMappers.ts";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import pg from "pg";
 import type { ContractVoucherRecord, ContractVoucherType, ReservationRecord, ReservationSource, ReservationStatus, VoucherPaymentMethod } from "./contracts/rentals.ts";
 import type { ActionTokenRecord, ActionTokenType, AuditLogInput, AuditLogRecord, AuthDataStore, BranchRecord, CompanyMembershipRecord, CompanyNetworkInvitationRecord, CompanyNetworkLinkRecord, CompanyOperatingMode, CompanyRecord, CompanyRoleRecord, CreateBranchInput, CreateCompanyInput, CreateCompanyMembershipInput, CreateCompanyRoleInput, CreateEmployeeInvitationInput, CreateFleetPriceListInput, CreateFleetVehicleInput, CreateNetworkInvitationInput, CreateNetworkLinkInput, CreatePurchaseOrderInput, CreateRentalInclusionInput, CreateVehicleBodyStyleInput, CreateVehicleColorInput, CreateVehiclePhotoInput, CreateVehicleVariantInput, CreateVendorInput, CustomerRecord, DriverRecord, EmployeeInvitationRecord, FleetPriceListRecord, FleetVehicleFilterOptions, FleetVehicleRecord, FleetVehicleStatus, NetworkInvitationStatus, NetworkLinkStatus, NetworkPermittedBranchRecord, PartnerApiKeyRecord, PartnerApiKeyStatus, PurchaseOrderItemRecord, PurchaseOrderRecord, PurchaseOrderStatus, ReceiveVehicleFromPoInput, RentalContractRecord, RentalContractStatus, RentalInclusionRecord, SessionRecord, UpdateBranchInput, UpdateCompanyInput, UpdateCompanyMembershipInput, UpdateCompanyRoleInput, UpdateFleetPriceListInput, UpdateFleetVehicleInput, UpdateRentalInclusionInput, UpdateVehicleVariantInput, UpdateVendorInput, UserRecord, UserStatus, VehicleBodyStyleRecord, VehicleCategory, VehicleColorRecord, VehicleMovementRecord, VehiclePhotoRecord, VehicleVariantRecord, VendorCategory, VendorRecord } from "./store.ts";
@@ -90,7 +93,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
   async findUserByEmail(email: string): Promise<UserRecord | null> {
     const normalized = email.trim().toLowerCase();
     const res = await this.pool.query<DbUserRow>(
-      `SELECT id, full_name, email, password_hash, email_verified_at, status, created_at, updated_at
+      `SELECT id, full_name, email, password_hash, email_verified_at, status, signature_data_url, is_platform_admin, created_at, updated_at
        FROM users
        WHERE LOWER(email) = $1
        LIMIT 1`,
@@ -102,7 +105,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
 
   async findUserById(userId: string): Promise<UserRecord | null> {
     const res = await this.pool.query<DbUserRow>(
-      `SELECT id, full_name, email, password_hash, email_verified_at, status, created_at, updated_at
+      `SELECT id, full_name, email, password_hash, email_verified_at, status, signature_data_url, is_platform_admin, created_at, updated_at
        FROM users
        WHERE id = $1
        LIMIT 1`,
@@ -5256,6 +5259,873 @@ export class PostgresAuthDataStore implements AuthDataStore {
        WHERE id = $1`,
       [keyId],
     );
+  }
+
+  async listPlatformCompanies(): Promise<
+    import("./contracts/workspace.ts").PlatformCompanyOverviewRow[]
+  > {
+    const res = await this.pool.query(
+      `SELECT c.*,
+              COALESCE(u.full_name, '') AS owner_name,
+              COALESCE(u.email, '') AS owner_email,
+              (SELECT COUNT(*)::int FROM branches b WHERE b.company_id = c.id) AS branch_count,
+              (SELECT COUNT(*)::int FROM fleet_vehicles fv WHERE fv.company_id = c.id) AS vehicle_count,
+              (SELECT COUNT(*)::int FROM rental_contracts rc WHERE rc.company_id = c.id) AS contract_count,
+              (SELECT COUNT(*)::int FROM company_memberships cm WHERE cm.company_id = c.id AND cm.status = 'active') AS member_count,
+              (SELECT COUNT(DISTINCT lc.id)::int FROM companies lc
+                WHERE lc.parent_company_id = c.id
+                   OR EXISTS (SELECT 1 FROM company_network_links cnl WHERE cnl.main_company_id = c.id AND cnl.local_company_id = lc.id AND cnl.status != 'revoked')
+              ) AS local_partner_count,
+              COALESCE((SELECT SUM(p.amount) FROM platform_company_payments p WHERE p.company_id = c.id), 0) AS total_paid_amount,
+              COALESCE((SELECT SUM(pak.request_count)::int FROM partner_api_keys pak WHERE pak.company_id = c.id), 0) AS partner_api_requests_total,
+              crl.max_branches, crl.max_vehicles, crl.max_users, crl.max_storage_mb, crl.max_api_requests_monthly,
+              crl.notes AS limits_notes, crl.updated_at AS limits_updated_at
+       FROM companies c
+       LEFT JOIN users u ON u.id = c.owner_user_id
+       LEFT JOIN company_resource_limits crl ON crl.company_id = c.id
+       ORDER BY c.created_at DESC`,
+    );
+    return res.rows.map((r) => ({
+      company: mapCompanyRow(r as DbCompanyRow),
+      ownerName: String(r.owner_name || ""),
+      ownerEmail: String(r.owner_email || ""),
+      branchCount: Number(r.branch_count || 0),
+      vehicleCount: Number(r.vehicle_count || 0),
+      contractCount: Number(r.contract_count || 0),
+      memberCount: Number(r.member_count || 0),
+      localPartnerCount: Number(r.local_partner_count || 0),
+      totalPaidAmount: Number(r.total_paid_amount || 0),
+      storageTotalBytes: 0,
+      partnerApiRequestsTotal: Number(r.partner_api_requests_total || 0),
+      limits:
+        r.limits_updated_at != null
+          ? {
+              companyId: String(r.id),
+              maxBranches: r.max_branches != null ? Number(r.max_branches) : null,
+              maxVehicles: r.max_vehicles != null ? Number(r.max_vehicles) : null,
+              maxUsers: r.max_users != null ? Number(r.max_users) : null,
+              maxStorageMb: r.max_storage_mb != null ? Number(r.max_storage_mb) : null,
+              maxApiRequestsMonthly:
+                r.max_api_requests_monthly != null
+                  ? Number(r.max_api_requests_monthly)
+                  : null,
+              notes: (r.limits_notes as string | null) ?? null,
+              updatedAt: new Date(r.limits_updated_at as string | Date),
+            }
+          : null,
+    }));
+  }
+
+  private measureAssetUrlsStorage(
+    urls: Array<string | null | undefined>,
+    uploadsDir: string,
+  ): { diskBytes: number; inlineBytes: number } {
+    let diskBytes = 0;
+    let inlineBytes = 0;
+    const seenFiles = new Set<string>();
+    for (const raw of urls) {
+      if (!raw || typeof raw !== "string") continue;
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith("/uploads/")) {
+        const rel = trimmed.replace(/^\/uploads\//, "").split("?")[0];
+        if (!rel || seenFiles.has(rel)) continue;
+        seenFiles.add(rel);
+        try {
+          const full = path.resolve(uploadsDir, rel);
+          if (full.startsWith(path.resolve(uploadsDir)) && fs.existsSync(full)) {
+            diskBytes += fs.statSync(full).size;
+          }
+        } catch {
+          // Ignore inaccessible files
+        }
+      } else if (trimmed.startsWith("data:")) {
+        inlineBytes += Buffer.byteLength(trimmed, "utf8");
+      }
+    }
+    return { diskBytes, inlineBytes };
+  }
+
+  private async computeCompanyMetrics(
+    companyId: string,
+    uploadsDir: string,
+  ): Promise<import("./contracts/workspace.ts").CompanyRealResourceMetrics> {
+    const countsRes = await this.pool.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM branches WHERE company_id = $1) AS branches_total,
+         (SELECT COUNT(*)::int FROM branches WHERE company_id = $1 AND is_active) AS branches_active,
+         (SELECT COUNT(*)::int FROM fleet_vehicles WHERE company_id = $1) AS vehicles_total,
+         (SELECT COUNT(*)::int FROM fleet_vehicles WHERE company_id = $1 AND status = 'available') AS vehicles_available,
+         (SELECT COUNT(*)::int FROM fleet_vehicles WHERE company_id = $1 AND status = 'on_rent') AS vehicles_on_rent,
+         (SELECT COUNT(*)::int FROM fleet_vehicles WHERE company_id = $1 AND status IN ('maintenance', 'out_of_service')) AS vehicles_maintenance,
+         (SELECT COUNT(*)::int FROM rental_contracts WHERE company_id = $1) AS contracts_total,
+         (SELECT COUNT(*)::int FROM rental_contracts WHERE company_id = $1 AND status = 'active') AS contracts_active,
+         (SELECT COUNT(*)::int FROM rental_contracts WHERE company_id = $1 AND status = 'completed') AS contracts_completed,
+         (SELECT COUNT(*)::int FROM reservations WHERE company_id = $1) AS reservations_total,
+         (SELECT COUNT(*)::int FROM customers WHERE company_id = $1) AS customers_total,
+         (SELECT COUNT(*)::int FROM drivers WHERE company_id = $1) AS drivers_total,
+         (SELECT COUNT(*) FILTER (WHERE status = 'active')::int FROM company_memberships WHERE company_id = $1) AS members_active,
+         (SELECT COUNT(*) FILTER (WHERE status = 'invited')::int FROM company_memberships WHERE company_id = $1) AS members_invited,
+         (SELECT COUNT(*)::int FROM partner_api_keys WHERE company_id = $1) AS keys_total,
+         (SELECT COUNT(*) FILTER (WHERE status = 'active')::int FROM partner_api_keys WHERE company_id = $1) AS keys_active,
+         (SELECT COALESCE(SUM(request_count), 0)::int FROM partner_api_keys WHERE company_id = $1) AS api_requests,
+         (SELECT MAX(last_used_at) FROM partner_api_keys WHERE company_id = $1) AS api_last_used`,
+      [companyId],
+    );
+
+    const assetRes = await this.pool.query(
+      `SELECT url FROM (
+         SELECT logo_url AS url FROM companies WHERE id = $1
+         UNION ALL
+         SELECT photo_url AS url FROM fleet_vehicles WHERE company_id = $1
+         UNION ALL
+         SELECT photo_url AS url FROM vehicle_photos WHERE company_id = $1
+         UNION ALL
+         SELECT customer_signature_data_url AS url FROM rental_contracts WHERE company_id = $1
+         UNION ALL
+         SELECT return_contract_image_url AS url FROM rental_contracts WHERE company_id = $1
+         UNION ALL
+         SELECT u.signature_data_url AS url
+         FROM company_memberships cm
+         JOIN users u ON u.id = cm.user_id
+         WHERE cm.company_id = $1
+       ) t WHERE url IS NOT NULL AND url != ''`,
+      [companyId],
+    );
+
+    const urls = assetRes.rows.map((r) => r.url as string | null);
+    const { diskBytes, inlineBytes } = this.measureAssetUrlsStorage(urls, uploadsDir);
+    const storageTotalBytes = diskBytes + inlineBytes;
+
+    const m = countsRes.rows[0] ?? {};
+    const resvTotal = Number(m.reservations_total || 0);
+    const custTotal = Number(m.customers_total || 0);
+    const drvTotal = Number(m.drivers_total || 0);
+
+    return {
+      branchesTotal: Number(m.branches_total || 0),
+      branchesActive: Number(m.branches_active || 0),
+      vehiclesTotal: Number(m.vehicles_total || 0),
+      vehiclesAvailable: Number(m.vehicles_available || 0),
+      vehiclesOnRent: Number(m.vehicles_on_rent || 0),
+      vehiclesMaintenance: Number(m.vehicles_maintenance || 0),
+      contractsTotal: Number(m.contracts_total || 0),
+      contractsActive: Number(m.contracts_active || 0),
+      contractsCompleted: Number(m.contracts_completed || 0),
+      reservationsTotal: resvTotal,
+      customersTotal: custTotal,
+      driversTotal: drvTotal,
+      membersActive: Number(m.members_active || 0),
+      membersInvited: Number(m.members_invited || 0),
+      partnerKeysTotal: Number(m.keys_total || 0),
+      partnerKeysActive: Number(m.keys_active || 0),
+      partnerApiRequestsTotal: Number(m.api_requests || 0),
+      partnerApiLastUsedAt: m.api_last_used ? new Date(m.api_last_used as string | Date) : null,
+      storageDiskBytes: diskBytes,
+      storageInlineBytes: inlineBytes,
+      storageTotalBytes,
+      dbRecordCount:
+        Number(m.branches_total || 0) +
+        Number(m.vehicles_total || 0) +
+        Number(m.contracts_total || 0) +
+        resvTotal +
+        custTotal +
+        drvTotal +
+        Number(m.members_active || 0),
+    };
+  }
+
+  async getPlatformCompanyDetail(
+    companyId: string,
+    uploadsDir: string,
+  ): Promise<{
+    overview: import("./contracts/workspace.ts").PlatformCompanyOverviewRow;
+    metrics: import("./contracts/workspace.ts").CompanyRealResourceMetrics;
+    treeMetrics: import("./contracts/workspace.ts").CompanyRealResourceMetrics | null;
+    localCompanies: Array<
+      import("./contracts/workspace.ts").PlatformCompanyOverviewRow & {
+        metrics: import("./contracts/workspace.ts").CompanyRealResourceMetrics;
+      }
+    >;
+    parentCompany: { id: string; name: string } | null;
+    limits: import("./contracts/workspace.ts").CompanyResourceLimitsRecord;
+  } | null> {
+    const allCompanies = await this.listPlatformCompanies();
+    const overview = allCompanies.find((c) => c.company.id === companyId);
+    if (!overview) return null;
+
+    const metrics = await this.computeCompanyMetrics(companyId, uploadsDir);
+
+    const localLinksRes = await this.pool.query(
+      `SELECT DISTINCT lc.id
+       FROM companies lc
+       WHERE lc.parent_company_id = $1
+          OR EXISTS (
+            SELECT 1 FROM company_network_links cnl
+            WHERE cnl.main_company_id = $1 AND cnl.local_company_id = lc.id AND cnl.status != 'revoked'
+          )`,
+      [companyId],
+    );
+
+    const parentRes = await this.pool.query(
+      `SELECT p.id, p.name
+       FROM companies p
+       WHERE p.id = $1
+          OR EXISTS (
+            SELECT 1 FROM company_network_links cnl
+            WHERE cnl.main_company_id = p.id AND cnl.local_company_id = $2 AND cnl.status != 'revoked'
+          )
+       LIMIT 1`,
+      [overview.company.parentCompanyId, companyId],
+    );
+
+    const localIds = new Set(localLinksRes.rows.map((r) => String(r.id)));
+    const localRows = allCompanies.filter((item) => localIds.has(item.company.id));
+    const localCompanies: Array<
+      import("./contracts/workspace.ts").PlatformCompanyOverviewRow & {
+        metrics: import("./contracts/workspace.ts").CompanyRealResourceMetrics;
+      }
+    > = [];
+    for (const lc of localRows) {
+      const lcMetrics = await this.computeCompanyMetrics(lc.company.id, uploadsDir);
+      localCompanies.push({
+        ...lc,
+        storageTotalBytes: lcMetrics.storageTotalBytes,
+        metrics: lcMetrics,
+      });
+    }
+
+    let treeMetrics: import("./contracts/workspace.ts").CompanyRealResourceMetrics | null = null;
+    if (localCompanies.length > 0) {
+      const allInTree = [metrics, ...localCompanies.map((lc) => lc.metrics)];
+      treeMetrics = allInTree.reduce<import("./contracts/workspace.ts").CompanyRealResourceMetrics>(
+        (acc, cur) => ({
+          branchesTotal: acc.branchesTotal + cur.branchesTotal,
+          branchesActive: acc.branchesActive + cur.branchesActive,
+          vehiclesTotal: acc.vehiclesTotal + cur.vehiclesTotal,
+          vehiclesAvailable: acc.vehiclesAvailable + cur.vehiclesAvailable,
+          vehiclesOnRent: acc.vehiclesOnRent + cur.vehiclesOnRent,
+          vehiclesMaintenance: acc.vehiclesMaintenance + cur.vehiclesMaintenance,
+          contractsTotal: acc.contractsTotal + cur.contractsTotal,
+          contractsActive: acc.contractsActive + cur.contractsActive,
+          contractsCompleted: acc.contractsCompleted + cur.contractsCompleted,
+          reservationsTotal: acc.reservationsTotal + cur.reservationsTotal,
+          customersTotal: acc.customersTotal + cur.customersTotal,
+          driversTotal: acc.driversTotal + cur.driversTotal,
+          membersActive: acc.membersActive + cur.membersActive,
+          membersInvited: acc.membersInvited + cur.membersInvited,
+          partnerKeysTotal: acc.partnerKeysTotal + cur.partnerKeysTotal,
+          partnerKeysActive: acc.partnerKeysActive + cur.partnerKeysActive,
+          partnerApiRequestsTotal: acc.partnerApiRequestsTotal + cur.partnerApiRequestsTotal,
+          partnerApiLastUsedAt:
+            !acc.partnerApiLastUsedAt ||
+            (cur.partnerApiLastUsedAt && cur.partnerApiLastUsedAt > acc.partnerApiLastUsedAt)
+              ? cur.partnerApiLastUsedAt
+              : acc.partnerApiLastUsedAt,
+          storageDiskBytes: acc.storageDiskBytes + cur.storageDiskBytes,
+          storageInlineBytes: acc.storageInlineBytes + cur.storageInlineBytes,
+          storageTotalBytes: acc.storageTotalBytes + cur.storageTotalBytes,
+          dbRecordCount: acc.dbRecordCount + cur.dbRecordCount,
+        }),
+        {
+          branchesTotal: 0,
+          branchesActive: 0,
+          vehiclesTotal: 0,
+          vehiclesAvailable: 0,
+          vehiclesOnRent: 0,
+          vehiclesMaintenance: 0,
+          contractsTotal: 0,
+          contractsActive: 0,
+          contractsCompleted: 0,
+          reservationsTotal: 0,
+          customersTotal: 0,
+          driversTotal: 0,
+          membersActive: 0,
+          membersInvited: 0,
+          partnerKeysTotal: 0,
+          partnerKeysActive: 0,
+          partnerApiRequestsTotal: 0,
+          partnerApiLastUsedAt: null,
+          storageDiskBytes: 0,
+          storageInlineBytes: 0,
+          storageTotalBytes: 0,
+          dbRecordCount: 0,
+        },
+      );
+    }
+
+    const parentRow = parentRes.rows[0];
+    const parentCompany = parentRow
+      ? { id: String(parentRow.id), name: String(parentRow.name) }
+      : null;
+
+    const limits = overview.limits ?? {
+      companyId,
+      maxBranches: null,
+      maxVehicles: null,
+      maxUsers: null,
+      maxStorageMb: null,
+      maxApiRequestsMonthly: null,
+      notes: null,
+      updatedAt: overview.company.updatedAt,
+    };
+
+    return {
+      overview: { ...overview, storageTotalBytes: metrics.storageTotalBytes },
+      metrics,
+      treeMetrics,
+      localCompanies,
+      parentCompany,
+      limits,
+    };
+  }
+
+  private getDirectorySizeBytes(dirPath: string): number {
+    let total = 0;
+    try {
+      if (!fs.existsSync(dirPath)) return 0;
+      const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+      for (const entry of entries) {
+        const full = path.join(dirPath, entry.name);
+        if (entry.isDirectory()) {
+          total += this.getDirectorySizeBytes(full);
+        } else if (entry.isFile()) {
+          total += fs.statSync(full).size;
+        }
+      }
+    } catch {
+      return total;
+    }
+    return total;
+  }
+
+  async getPlatformServerTelemetry(
+    uploadsDir: string,
+  ): Promise<import("./contracts/workspace.ts").PlatformServerTelemetry> {
+    const dbRes = await this.pool.query<{ db_size: string }>(
+      `SELECT pg_database_size(current_database())::bigint::text AS db_size`,
+    );
+    const dbSizeBytes = Number(dbRes.rows[0]?.db_size || 0);
+    const ramTotalBytes = os.totalmem();
+    const ramFreeBytes = os.freemem();
+    return {
+      cpuCores: os.cpus().length,
+      loadAvg1m: Number((os.loadavg()[0] ?? 0).toFixed(2)),
+      ramTotalBytes,
+      ramUsedBytes: Math.max(0, ramTotalBytes - ramFreeBytes),
+      processRssBytes: process.memoryUsage().rss,
+      dbSizeBytes,
+      uploadsDiskBytes: this.getDirectorySizeBytes(uploadsDir),
+      uptimeSeconds: Math.floor(process.uptime()),
+    };
+  }
+
+  async listPlatformUsers(): Promise<
+    import("./contracts/workspace.ts").PlatformUserOverviewRow[]
+  > {
+    const usersRes = await this.pool.query<Record<string, unknown>>(
+      `SELECT id, full_name, email, status, email_verified_at, is_platform_admin, created_at
+       FROM users
+       ORDER BY created_at DESC`,
+    );
+
+    const membershipsRes = await this.pool.query<Record<string, unknown>>(
+      `SELECT cm.user_id, cm.company_id, cm.status AS membership_status,
+              c.name AS company_name, c.operating_mode, c.billing_status, c.owner_user_id,
+              COALESCE(cr.name, 'Member') AS role_name,
+              (SELECT COUNT(*)::int FROM branches b WHERE b.company_id = c.id) AS branch_count,
+              (SELECT COUNT(*)::int FROM fleet_vehicles fv WHERE fv.company_id = c.id) AS vehicle_count
+       FROM company_memberships cm
+       JOIN companies c ON c.id = cm.company_id
+       LEFT JOIN company_roles cr ON cr.id = cm.role_id`,
+    );
+
+    const payments = await this.listPlatformCompanyPayments();
+    const invoices = await this.listPlatformInvoices();
+
+    const membershipsByUser = new Map<
+      string,
+      import("./contracts/workspace.ts").PlatformUserCompanyMembershipSummary[]
+    >();
+    for (const r of membershipsRes.rows) {
+      const uid = String(r.user_id);
+      const list = membershipsByUser.get(uid) ?? [];
+      list.push({
+        companyId: String(r.company_id),
+        companyName: String(r.company_name),
+        operatingMode: r.operating_mode as import("./contracts/workspace.ts").CompanyOperatingMode,
+        billingStatus: (r.billing_status ?? "trial") as import("./contracts/workspace.ts").CompanyBillingStatus,
+        roleName: String(r.role_name),
+        isOwner: String(r.owner_user_id) === uid,
+        membershipStatus: String(r.membership_status),
+        branchCount: Number(r.branch_count ?? 0),
+        vehicleCount: Number(r.vehicle_count ?? 0),
+      });
+      membershipsByUser.set(uid, list);
+    }
+
+    return usersRes.rows.map((u) => {
+      const uid = String(u.id);
+      const companies = membershipsByUser.get(uid) ?? [];
+      const companyIds = new Set(companies.map((c) => c.companyId));
+      const userPayments = payments.filter((p) => companyIds.has(p.companyId));
+      const userInvoices = invoices.filter((i) => companyIds.has(i.companyId));
+
+      const methodsSet = new Set<import("./contracts/workspace.ts").PlatformPaymentMethod>();
+      const totalPaidByCurrency: Record<string, number> = {};
+      for (const p of userPayments) {
+        methodsSet.add(p.paymentMethod);
+        const curr = p.currency.toUpperCase();
+        totalPaidByCurrency[curr] = (totalPaidByCurrency[curr] ?? 0) + p.amount;
+      }
+
+      return {
+        id: uid,
+        fullName: String(u.full_name),
+        email: String(u.email),
+        status: String(u.status),
+        emailVerifiedAt: u.email_verified_at ? new Date(u.email_verified_at as string | Date) : null,
+        isPlatformAdmin: Boolean(u.is_platform_admin),
+        createdAt: new Date(u.created_at as string | Date),
+        companies,
+        paymentMethodsUsed: Array.from(methodsSet),
+        totalPaidByCurrency,
+        paymentsCount: userPayments.length,
+        invoicesCount: userInvoices.length,
+      };
+    });
+  }
+
+  async getPlatformUserDetail(
+    userId: string,
+  ): Promise<import("./contracts/workspace.ts").PlatformUserDetail | null> {
+    const userRes = await this.pool.query<Record<string, unknown>>(
+      `SELECT id, full_name, email, status, email_verified_at, is_platform_admin,
+              signature_data_url, created_at, updated_at
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [userId],
+    );
+    const u = userRes.rows[0];
+    if (!u) return null;
+
+    const sessRes = await this.pool.query<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt
+       FROM user_sessions
+       WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()`,
+      [userId],
+    );
+    const activeSessionsCount = Number(sessRes.rows[0]?.cnt ?? 0);
+
+    const membershipsRes = await this.pool.query<Record<string, unknown>>(
+      `SELECT cm.company_id, cm.status AS membership_status,
+              c.name AS company_name, c.operating_mode, c.billing_status, c.owner_user_id,
+              COALESCE(cr.name, 'Member') AS role_name,
+              (SELECT COUNT(*)::int FROM branches b WHERE b.company_id = c.id) AS branch_count,
+              (SELECT COUNT(*)::int FROM fleet_vehicles fv WHERE fv.company_id = c.id) AS vehicle_count
+       FROM company_memberships cm
+       JOIN companies c ON c.id = cm.company_id
+       LEFT JOIN company_roles cr ON cr.id = cm.role_id
+       WHERE cm.user_id = $1`,
+      [userId],
+    );
+
+    const companies: import("./contracts/workspace.ts").PlatformUserCompanyMembershipSummary[] =
+      membershipsRes.rows.map((r) => ({
+        companyId: String(r.company_id),
+        companyName: String(r.company_name),
+        operatingMode: r.operating_mode as import("./contracts/workspace.ts").CompanyOperatingMode,
+        billingStatus: (r.billing_status ?? "trial") as import("./contracts/workspace.ts").CompanyBillingStatus,
+        roleName: String(r.role_name),
+        isOwner: String(r.owner_user_id) === userId,
+        membershipStatus: String(r.membership_status),
+        branchCount: Number(r.branch_count ?? 0),
+        vehicleCount: Number(r.vehicle_count ?? 0),
+      }));
+
+    const companyIds = new Set(companies.map((c) => c.companyId));
+    const allPayments = await this.listPlatformCompanyPayments();
+    const payments = allPayments.filter((p) => companyIds.has(p.companyId));
+    const allInvoices = await this.listPlatformInvoices();
+    const invoices = allInvoices.filter((i) => companyIds.has(i.companyId));
+
+    const methodMap = new Map<
+      import("./contracts/workspace.ts").PlatformPaymentMethod,
+      import("./contracts/workspace.ts").PlatformUserPaymentMethodSummary
+    >();
+    for (const p of payments) {
+      const existing = methodMap.get(p.paymentMethod) ?? {
+        paymentMethod: p.paymentMethod,
+        paymentsCount: 0,
+        totalByCurrency: {},
+        lastPaidAt: null,
+        lastReferenceNo: null,
+      };
+      existing.paymentsCount += 1;
+      const curr = p.currency.toUpperCase();
+      existing.totalByCurrency[curr] = (existing.totalByCurrency[curr] ?? 0) + p.amount;
+      if (!existing.lastPaidAt || p.paidAt > existing.lastPaidAt) {
+        existing.lastPaidAt = p.paidAt;
+        existing.lastReferenceNo = p.referenceNo;
+      }
+      methodMap.set(p.paymentMethod, existing);
+    }
+
+    return {
+      user: {
+        id: String(u.id),
+        fullName: String(u.full_name),
+        email: String(u.email),
+        status: String(u.status),
+        emailVerifiedAt: u.email_verified_at ? new Date(u.email_verified_at as string | Date) : null,
+        isPlatformAdmin: Boolean(u.is_platform_admin),
+        hasSignature: Boolean(u.signature_data_url),
+        createdAt: new Date(u.created_at as string | Date),
+        updatedAt: new Date(u.updated_at as string | Date),
+      },
+      activeSessionsCount,
+      companies,
+      paymentMethodsSummary: Array.from(methodMap.values()),
+      payments,
+      invoices,
+    };
+  }
+
+  private mapPlatformInvoiceRow(
+    row: Record<string, unknown>,
+  ): import("./contracts/workspace.ts").PlatformInvoiceRecord {
+    return {
+      id: String(row.id),
+      invoiceNumber: String(row.invoice_number),
+      companyId: String(row.company_id),
+      companyName: row.company_name ? String(row.company_name) : undefined,
+      amount: Number(row.amount),
+      currency: String(row.currency),
+      periodMonths: Number(row.period_months),
+      status: row.status as import("./contracts/workspace.ts").PlatformInvoiceStatus,
+      dueDate: this.formatPgDate(row.due_date),
+      paidAt: row.paid_at ? new Date(row.paid_at as string | Date) : null,
+      paymentId: (row.payment_id as string | null) ?? null,
+      notes: (row.notes as string | null) ?? null,
+      createdByUserId: (row.created_by_user_id as string | null) ?? null,
+      createdAt: new Date(row.created_at as string | Date),
+      updatedAt: new Date(row.updated_at as string | Date),
+    };
+  }
+
+  async listPlatformInvoices(
+    companyId?: string,
+  ): Promise<import("./contracts/workspace.ts").PlatformInvoiceRecord[]> {
+    const params: unknown[] = [];
+    let where = "";
+    if (companyId) {
+      params.push(companyId);
+      where = `WHERE inv.company_id = $1`;
+    }
+    const res = await this.pool.query(
+      `SELECT inv.*, c.name AS company_name
+       FROM platform_invoices inv
+       JOIN companies c ON c.id = inv.company_id
+       ${where}
+       ORDER BY inv.created_at DESC`,
+      params,
+    );
+    return res.rows.map((r) => this.mapPlatformInvoiceRow(r));
+  }
+
+  async createPlatformInvoice(input: {
+    id: string;
+    companyId: string;
+    amount: number;
+    currency: string;
+    periodMonths: number;
+    dueDate: string;
+    notes?: string | null;
+    createdByUserId?: string | null;
+  }): Promise<import("./contracts/workspace.ts").PlatformInvoiceRecord | null> {
+    const comp = await this.findCompanyById(input.companyId);
+    if (!comp) return null;
+
+    const seqRes = await this.pool.query(
+      `SELECT COALESCE(MAX((REGEXP_MATCH(invoice_number, '(\\d+)$'))[1]::int), 0) AS max_seq FROM platform_invoices`,
+    );
+    const nextSeq = Number(seqRes.rows[0]?.max_seq || 0) + 1;
+    const year = new Date().getFullYear();
+    const invoiceNumber = `INV-${year}-${String(nextSeq).padStart(4, "0")}`;
+
+    const res = await this.pool.query(
+      `INSERT INTO platform_invoices
+         (id, invoice_number, company_id, amount, currency, period_months, status, due_date, notes, created_by_user_id)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9)
+       RETURNING *`,
+      [
+        input.id,
+        invoiceNumber,
+        input.companyId,
+        input.amount,
+        input.currency,
+        input.periodMonths,
+        input.dueDate,
+        input.notes ?? null,
+        input.createdByUserId ?? null,
+      ],
+    );
+    return this.mapPlatformInvoiceRow({ ...res.rows[0]!, company_name: comp.name });
+  }
+
+  async markPlatformInvoicePaid(input: {
+    invoiceId: string;
+    paymentMethod: import("./contracts/workspace.ts").PlatformPaymentMethod;
+    referenceNo?: string | null;
+    notes?: string | null;
+    recordedByUserId?: string | null;
+  }): Promise<{
+    invoice: import("./contracts/workspace.ts").PlatformInvoiceRecord;
+    payment: import("./contracts/workspace.ts").PlatformCompanyPaymentRecord;
+  } | null> {
+    const invRes = await this.pool.query(
+      `SELECT inv.*, c.name AS company_name
+       FROM platform_invoices inv
+       JOIN companies c ON c.id = inv.company_id
+       WHERE inv.id = $1 LIMIT 1`,
+      [input.invoiceId],
+    );
+    const invRow = invRes.rows[0];
+    if (!invRow) return null;
+
+    const paymentId = crypto.randomUUID();
+    const paidAt = new Date();
+    const paymentResult = await this.recordPlatformCompanyPayment({
+      id: paymentId,
+      companyId: String(invRow.company_id),
+      amount: Number(invRow.amount),
+      currency: String(invRow.currency),
+      paymentMethod: input.paymentMethod,
+      referenceNo: input.referenceNo ?? null,
+      periodMonths: Number(invRow.period_months),
+      paidAt,
+      notes: input.notes ?? (invRow.notes as string | null) ?? null,
+      recordedByUserId: input.recordedByUserId ?? null,
+    });
+    if (!paymentResult) return null;
+
+    const updRes = await this.pool.query(
+      `UPDATE platform_invoices
+       SET status = 'paid', paid_at = $2, payment_id = $3, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [input.invoiceId, paidAt, paymentId],
+    );
+    return {
+      invoice: this.mapPlatformInvoiceRow({
+        ...updRes.rows[0]!,
+        company_name: invRow.company_name,
+      }),
+      payment: paymentResult.payment,
+    };
+  }
+
+  async updatePlatformInvoiceStatus(
+    invoiceId: string,
+    status: import("./contracts/workspace.ts").PlatformInvoiceStatus,
+  ): Promise<import("./contracts/workspace.ts").PlatformInvoiceRecord | null> {
+    const res = await this.pool.query(
+      `UPDATE platform_invoices inv
+       SET status = $2, updated_at = NOW()
+       FROM companies c
+       WHERE inv.id = $1 AND c.id = inv.company_id
+       RETURNING inv.*, c.name AS company_name`,
+      [invoiceId, status],
+    );
+    return res.rows[0] ? this.mapPlatformInvoiceRow(res.rows[0]) : null;
+  }
+
+  async upsertCompanyResourceLimits(
+    companyId: string,
+    limits: {
+      maxBranches?: number | null;
+      maxVehicles?: number | null;
+      maxUsers?: number | null;
+      maxStorageMb?: number | null;
+      maxApiRequestsMonthly?: number | null;
+      notes?: string | null;
+    },
+  ): Promise<import("./contracts/workspace.ts").CompanyResourceLimitsRecord | null> {
+    const comp = await this.findCompanyById(companyId);
+    if (!comp) return null;
+
+    const res = await this.pool.query(
+      `INSERT INTO company_resource_limits
+         (company_id, max_branches, max_vehicles, max_users, max_storage_mb, max_api_requests_monthly, notes, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+       ON CONFLICT (company_id) DO UPDATE SET
+         max_branches = EXCLUDED.max_branches,
+         max_vehicles = EXCLUDED.max_vehicles,
+         max_users = EXCLUDED.max_users,
+         max_storage_mb = EXCLUDED.max_storage_mb,
+         max_api_requests_monthly = EXCLUDED.max_api_requests_monthly,
+         notes = EXCLUDED.notes,
+         updated_at = NOW()
+       RETURNING *`,
+      [
+        companyId,
+        limits.maxBranches ?? null,
+        limits.maxVehicles ?? null,
+        limits.maxUsers ?? null,
+        limits.maxStorageMb ?? null,
+        limits.maxApiRequestsMonthly ?? null,
+        limits.notes ?? null,
+      ],
+    );
+    const r = res.rows[0]!;
+    return {
+      companyId: String(r.company_id),
+      maxBranches: r.max_branches != null ? Number(r.max_branches) : null,
+      maxVehicles: r.max_vehicles != null ? Number(r.max_vehicles) : null,
+      maxUsers: r.max_users != null ? Number(r.max_users) : null,
+      maxStorageMb: r.max_storage_mb != null ? Number(r.max_storage_mb) : null,
+      maxApiRequestsMonthly:
+        r.max_api_requests_monthly != null
+          ? Number(r.max_api_requests_monthly)
+          : null,
+      notes: (r.notes as string | null) ?? null,
+      updatedAt: new Date(r.updated_at as string | Date),
+    };
+  }
+
+  async updateCompanyBillingStatus(
+    companyId: string,
+    patch: {
+      billingStatus?: import("./contracts/workspace.ts").CompanyBillingStatus;
+      trialEndsAt?: Date | null;
+      paidUntil?: Date | null;
+      billingNotes?: string | null;
+    },
+  ): Promise<CompanyRecord | null> {
+    const current = await this.findCompanyById(companyId);
+    if (!current) return null;
+
+    const nextStatus = patch.billingStatus ?? current.billingStatus ?? "trial";
+    const nextTrialEnds =
+      patch.trialEndsAt !== undefined ? patch.trialEndsAt : (current.trialEndsAt ?? null);
+    const nextPaidUntil =
+      patch.paidUntil !== undefined ? patch.paidUntil : (current.paidUntil ?? null);
+    const nextNotes =
+      patch.billingNotes !== undefined ? patch.billingNotes : (current.billingNotes ?? null);
+
+    const res = await this.pool.query<DbCompanyRow>(
+      `UPDATE companies
+       SET billing_status = $2,
+           trial_ends_at = $3,
+           paid_until = $4,
+           billing_notes = $5,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [companyId, nextStatus, nextTrialEnds, nextPaidUntil, nextNotes],
+    );
+    return res.rows[0] ? mapCompanyRow(res.rows[0]) : null;
+  }
+
+  async recordPlatformCompanyPayment(
+    input: import("./contracts/workspace.ts").RecordPlatformPaymentInput,
+  ): Promise<{
+    company: CompanyRecord;
+    payment: import("./contracts/workspace.ts").PlatformCompanyPaymentRecord;
+  } | null> {
+    const current = await this.findCompanyById(input.companyId);
+    if (!current) return null;
+
+    const payRes = await this.pool.query(
+      `INSERT INTO platform_company_payments
+         (id, company_id, amount, currency, payment_method, reference_no, period_months, paid_at, notes, recorded_by_user_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *`,
+      [
+        input.id,
+        input.companyId,
+        input.amount,
+        input.currency,
+        input.paymentMethod,
+        input.referenceNo ?? null,
+        input.periodMonths,
+        input.paidAt,
+        input.notes ?? null,
+        input.recordedByUserId ?? null,
+      ],
+    );
+
+    const baseDate =
+      current.paidUntil && current.paidUntil.getTime() > input.paidAt.getTime()
+        ? new Date(current.paidUntil)
+        : new Date(input.paidAt);
+    baseDate.setMonth(baseDate.getMonth() + Math.max(1, input.periodMonths));
+
+    const compRes = await this.pool.query<DbCompanyRow>(
+      `UPDATE companies
+       SET billing_status = 'paid',
+           paid_until = $2,
+           last_paid_amount = $3,
+           last_paid_currency = $4,
+           last_paid_at = $5,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [input.companyId, baseDate, input.amount, input.currency, input.paidAt],
+    );
+
+    const row = payRes.rows[0]!;
+    return {
+      company: mapCompanyRow(compRes.rows[0]!),
+      payment: {
+        id: String(row.id),
+        companyId: String(row.company_id),
+        companyName: current.name,
+        amount: Number(row.amount),
+        currency: String(row.currency),
+        paymentMethod: row.payment_method,
+        referenceNo: (row.reference_no as string | null) ?? null,
+        periodMonths: Number(row.period_months),
+        paidAt: new Date(row.paid_at as string | Date),
+        notes: (row.notes as string | null) ?? null,
+        recordedByUserId: (row.recorded_by_user_id as string | null) ?? null,
+        createdAt: new Date(row.created_at as string | Date),
+      },
+    };
+  }
+
+  async listPlatformCompanyPayments(
+    companyId?: string,
+  ): Promise<import("./contracts/workspace.ts").PlatformCompanyPaymentRecord[]> {
+    const params: unknown[] = [];
+    let where = "";
+    if (companyId) {
+      params.push(companyId);
+      where = `WHERE p.company_id = $1`;
+    }
+    const res = await this.pool.query(
+      `SELECT p.*, c.name AS company_name
+       FROM platform_company_payments p
+       JOIN companies c ON c.id = p.company_id
+       ${where}
+       ORDER BY p.paid_at DESC, p.created_at DESC`,
+      params,
+    );
+    return res.rows.map((row) => ({
+      id: String(row.id),
+      companyId: String(row.company_id),
+      companyName: String(row.company_name || ""),
+      amount: Number(row.amount),
+      currency: String(row.currency),
+      paymentMethod: row.payment_method,
+      referenceNo: (row.reference_no as string | null) ?? null,
+      periodMonths: Number(row.period_months),
+      paidAt: new Date(row.paid_at as string | Date),
+      notes: (row.notes as string | null) ?? null,
+      recordedByUserId: (row.recorded_by_user_id as string | null) ?? null,
+      createdAt: new Date(row.created_at as string | Date),
+    }));
   }
 }
 

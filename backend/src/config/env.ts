@@ -23,6 +23,7 @@ export interface BackendEnvConfig {
   sessionCookieName: string;
   sessionTtlHours: number;
   requireEmailVerification?: boolean;
+  platformAdminEmails?: string[];
   smtp?: SmtpConfig;
 }
 
@@ -87,6 +88,10 @@ export function loadEnvConfig(): BackendEnvConfig {
   }
 
   const configuredUploadsDir = process.env.UPLOADS_DIR?.trim();
+  const platformAdminEmails = (process.env.PLATFORM_ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
 
   return {
     nodeEnv,
@@ -103,6 +108,7 @@ export function loadEnvConfig(): BackendEnvConfig {
     requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION
       ? process.env.REQUIRE_EMAIL_VERIFICATION === "true"
       : nodeEnv === "production",
+    platformAdminEmails,
     smtp,
   };
 }

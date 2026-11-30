@@ -26,11 +26,13 @@ export interface PublicAuthUser {
   status: "active" | "disabled";
   companyId: string | null;
   signatureDataUrl?: string | null;
+  isPlatformAdmin?: boolean;
 }
 
 function toPublicUser(
   user: UserRecord,
   companyId: string | null = null,
+  platformAdminEmails?: ReadonlySet<string>,
 ): PublicAuthUser {
   return {
     id: user.id,
@@ -40,6 +42,9 @@ function toPublicUser(
     status: user.status,
     companyId,
     signatureDataUrl: user.signatureDataUrl ?? null,
+    isPlatformAdmin:
+      Boolean(user.isPlatformAdmin) ||
+      Boolean(platformAdminEmails?.has(user.email.trim().toLowerCase())),
   };
 }
 
@@ -85,17 +90,22 @@ export class AuthService {
   private readonly emailAdapter: EmailDeliveryAdapter;
   private readonly sessionTtlMs: number;
   private readonly requireEmailVerification: boolean;
+  private readonly platformAdminEmails: ReadonlySet<string>;
 
   constructor(options: {
     store: AuthDataStore;
     emailAdapter: EmailDeliveryAdapter;
     sessionTtlHours?: number;
     requireEmailVerification?: boolean;
+    platformAdminEmails?: string[];
   }) {
     this.store = options.store;
     this.emailAdapter = options.emailAdapter;
     this.sessionTtlMs = (options.sessionTtlHours ?? 168) * 60 * 60 * 1000;
     this.requireEmailVerification = options.requireEmailVerification ?? true;
+    this.platformAdminEmails = new Set(
+      (options.platformAdminEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean),
+    );
   }
 
   async signup(input: {
@@ -200,7 +210,7 @@ export class AuthService {
     }
 
     return {
-      user: toPublicUser(user),
+      user: toPublicUser(user, null, this.platformAdminEmails),
       rawSessionToken,
       sessionExpiresAt,
       verificationEmailSent,
@@ -296,7 +306,7 @@ export class AuthService {
       entityId: updatedUser.id,
     });
 
-    return { user: toPublicUser(updatedUser) };
+    return { user: toPublicUser(updatedUser, null, this.platformAdminEmails) };
   }
 
   async devVerifyUserById(userId: string): Promise<{ user: PublicAuthUser }> {
@@ -319,7 +329,7 @@ export class AuthService {
       entityId: updatedUser.id,
     });
 
-    return { user: toPublicUser(updatedUser) };
+    return { user: toPublicUser(updatedUser, null, this.platformAdminEmails) };
   }
 
   async login(input: {
@@ -415,7 +425,7 @@ export class AuthService {
     const companyId = membership?.companyId ?? company?.id ?? null;
 
     return {
-      user: toPublicUser(user, companyId),
+      user: toPublicUser(user, companyId, this.platformAdminEmails),
       rawSessionToken,
       sessionExpiresAt,
     };
@@ -452,7 +462,7 @@ export class AuthService {
       ? null
       : await this.store.findCompanyByOwnerUserId(user.id);
     const companyId = membership?.companyId ?? company?.id ?? null;
-    return toPublicUser(user, companyId);
+    return toPublicUser(user, companyId, this.platformAdminEmails);
   }
 
   async updateMySignature(
@@ -471,7 +481,7 @@ export class AuthService {
     if (!updated) {
       throw new AuthServiceError("UNAUTHORIZED", "User not found.", 401);
     }
-    return toPublicUser(updated, authUser.companyId);
+    return toPublicUser(updated, authUser.companyId, this.platformAdminEmails);
   }
 
   async logout(rawSessionToken: string | undefined): Promise<void> {

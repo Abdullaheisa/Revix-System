@@ -97,6 +97,18 @@ export function createRbacGuards(options: {
       const actor = await resolveActorOrRespond(req, res);
       if (!actor) return;
 
+      if (actor.company.billingStatus === "suspended" && req.method !== "GET") {
+        res.status(402).json({
+          ok: false,
+          error: {
+            code: "SUBSCRIPTION_SUSPENDED",
+            message:
+              "This company workspace is currently suspended pending subscription payment.",
+          },
+        });
+        return;
+      }
+
       if (
         actor.role.code !== "owner" &&
         !hasPermission(actor.role.permissions, resource, action)

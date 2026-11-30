@@ -2911,4 +2911,414 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       requestCount: ex.requestCount + 1,
     });
   }
+
+  private platformPayments: import("./contracts/workspace.ts").PlatformCompanyPaymentRecord[] = [];
+  private platformInvoices: import("./contracts/workspace.ts").PlatformInvoiceRecord[] = [];
+  private companyLimitsById = new Map<string, import("./contracts/workspace.ts").CompanyResourceLimitsRecord>();
+
+  async listPlatformCompanies(): Promise<
+    import("./contracts/workspace.ts").PlatformCompanyOverviewRow[]
+  > {
+    const rows: import("./contracts/workspace.ts").PlatformCompanyOverviewRow[] = [];
+    for (const company of this.companiesById.values()) {
+      const owner = this.usersById.get(company.ownerUserId);
+      let branchCount = 0;
+      for (const b of this.branchesById.values()) {
+        if (b.companyId === company.id) branchCount++;
+      }
+      let vehicleCount = 0;
+      for (const v of this.vehiclesById.values()) {
+        if (v.companyId === company.id) vehicleCount++;
+      }
+      let contractCount = 0;
+      for (const c of this.contractsById.values()) {
+        if (c.companyId === company.id) contractCount++;
+      }
+      let memberCount = 0;
+      for (const m of this.membershipsById.values()) {
+        if (m.companyId === company.id && m.status === "active") memberCount++;
+      }
+      let localPartnerCount = 0;
+      for (const c of this.companiesById.values()) {
+        if (c.parentCompanyId === company.id) localPartnerCount++;
+      }
+      const totalPaidAmount = this.platformPayments
+        .filter((p) => p.companyId === company.id)
+        .reduce((acc, p) => acc + p.amount, 0);
+      rows.push({
+        company,
+        ownerName: owner?.fullName || "",
+        ownerEmail: owner?.email || "",
+        branchCount,
+        vehicleCount,
+        contractCount,
+        memberCount,
+        localPartnerCount,
+        totalPaidAmount,
+        storageTotalBytes: 0,
+        partnerApiRequestsTotal: 0,
+        limits: this.companyLimitsById.get(company.id) ?? null,
+      });
+    }
+    return rows.sort((a, b) => b.company.createdAt.getTime() - a.company.createdAt.getTime());
+  }
+
+  async getPlatformCompanyDetail(companyId: string, _uploadsDir: string) {
+    const all = await this.listPlatformCompanies();
+    const overview = all.find((c) => c.company.id === companyId);
+    if (!overview) return null;
+    const buildM = (row: import("./contracts/workspace.ts").PlatformCompanyOverviewRow) => ({
+      branchesTotal: row.branchCount,
+      branchesActive: row.branchCount,
+      vehiclesTotal: row.vehicleCount,
+      vehiclesAvailable: row.vehicleCount,
+      vehiclesOnRent: 0,
+      vehiclesMaintenance: 0,
+      contractsTotal: row.contractCount,
+      contractsActive: row.contractCount,
+      contractsCompleted: 0,
+      reservationsTotal: 0,
+      customersTotal: 0,
+      driversTotal: 0,
+      membersActive: row.memberCount,
+      membersInvited: 0,
+      partnerKeysTotal: 0,
+      partnerKeysActive: 0,
+      partnerApiRequestsTotal: 0,
+      partnerApiLastUsedAt: null,
+      storageDiskBytes: 0,
+      storageInlineBytes: 0,
+      storageTotalBytes: 0,
+      dbRecordCount:
+        row.branchCount + row.vehicleCount + row.contractCount + row.memberCount,
+    });
+    const metrics = buildM(overview);
+    const localCompanies = all
+      .filter((c) => c.company.parentCompanyId === companyId)
+      .map((c) => ({ ...c, metrics: buildM(c) }));
+    const parent = overview.company.parentCompanyId
+      ? this.companiesById.get(overview.company.parentCompanyId)
+      : null;
+    const limits = this.companyLimitsById.get(companyId) ?? {
+      companyId,
+      maxBranches: null,
+      maxVehicles: null,
+      maxUsers: null,
+      maxStorageMb: null,
+      maxApiRequestsMonthly: null,
+      notes: null,
+      updatedAt: new Date(),
+    };
+    return {
+      overview,
+      metrics,
+      treeMetrics: localCompanies.length > 0 ? metrics : null,
+      localCompanies,
+      parentCompany: parent ? { id: parent.id, name: parent.name } : null,
+      limits,
+    };
+  }
+
+  async getPlatformServerTelemetry(_uploadsDir: string) {
+    return {
+      cpuCores: 2,
+      loadAvg1m: 0.2,
+      ramTotalBytes: 8 * 1024 * 1024 * 1024,
+      ramUsedBytes: 2 * 1024 * 1024 * 1024,
+      processRssBytes: process.memoryUsage().rss,
+      dbSizeBytes: 0,
+      uploadsDiskBytes: 0,
+      uptimeSeconds: Math.floor(process.uptime()),
+    };
+  }
+
+  async listPlatformUsers(): Promise<
+    import("./contracts/workspace.ts").PlatformUserOverviewRow[]
+  > {
+    const allPayments = await this.listPlatformCompanyPayments();
+    const allInvoices = await this.listPlatformInvoices();
+    return Array.from(this.usersById.values()).map((u) => {
+      const userMemberships = Array.from(this.membershipsById.values()).filter(
+        (m) => m.userId === u.id,
+      );
+      const companies = userMemberships
+        .map((m) => {
+          const c = this.companiesById.get(m.companyId);
+          if (!c) return null;
+          const role = this.rolesById.get(m.roleId);
+          return {
+            companyId: c.id,
+            companyName: c.name,
+            operatingMode: c.operatingMode,
+            billingStatus: c.billingStatus ?? ("trial" as const),
+            roleName: role?.nameEn ?? role?.nameAr ?? "Member",
+            isOwner: c.ownerUserId === u.id,
+            membershipStatus: m.status,
+            branchCount: Array.from(this.branchesById.values()).filter((b) => b.companyId === c.id).length,
+            vehicleCount: Array.from(this.vehiclesById.values()).filter((v) => v.companyId === c.id).length,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      const companyIds = new Set(companies.map((c) => c.companyId));
+      const userPayments = allPayments.filter((p) => companyIds.has(p.companyId));
+      const userInvoices = allInvoices.filter((i) => companyIds.has(i.companyId));
+      const methodsSet = new Set<import("./contracts/workspace.ts").PlatformPaymentMethod>();
+      const totalPaidByCurrency: Record<string, number> = {};
+      for (const p of userPayments) {
+        methodsSet.add(p.paymentMethod);
+        const curr = p.currency.toUpperCase();
+        totalPaidByCurrency[curr] = (totalPaidByCurrency[curr] ?? 0) + p.amount;
+      }
+
+      return {
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        status: u.status,
+        emailVerifiedAt: u.emailVerifiedAt,
+        isPlatformAdmin: Boolean(u.isPlatformAdmin),
+        createdAt: u.createdAt,
+        companies,
+        paymentMethodsUsed: Array.from(methodsSet),
+        totalPaidByCurrency,
+        paymentsCount: userPayments.length,
+        invoicesCount: userInvoices.length,
+      };
+    });
+  }
+
+  async getPlatformUserDetail(
+    userId: string,
+  ): Promise<import("./contracts/workspace.ts").PlatformUserDetail | null> {
+    const u = this.usersById.get(userId);
+    if (!u) return null;
+    const all = await this.listPlatformUsers();
+    const summary = all.find((x) => x.id === userId);
+    const companies = summary?.companies ?? [];
+    const companyIds = new Set(companies.map((c) => c.companyId));
+    const allPayments = await this.listPlatformCompanyPayments();
+    const payments = allPayments.filter((p) => companyIds.has(p.companyId));
+    const invoices = this.platformInvoices.filter((i) => companyIds.has(i.companyId));
+
+    const methodMap = new Map<
+      import("./contracts/workspace.ts").PlatformPaymentMethod,
+      import("./contracts/workspace.ts").PlatformUserPaymentMethodSummary
+    >();
+    for (const p of payments) {
+      const existing = methodMap.get(p.paymentMethod) ?? {
+        paymentMethod: p.paymentMethod,
+        paymentsCount: 0,
+        totalByCurrency: {},
+        lastPaidAt: null,
+        lastReferenceNo: null,
+      };
+      existing.paymentsCount += 1;
+      const curr = p.currency.toUpperCase();
+      existing.totalByCurrency[curr] = (existing.totalByCurrency[curr] ?? 0) + p.amount;
+      if (!existing.lastPaidAt || p.paidAt > existing.lastPaidAt) {
+        existing.lastPaidAt = p.paidAt;
+        existing.lastReferenceNo = p.referenceNo;
+      }
+      methodMap.set(p.paymentMethod, existing);
+    }
+
+    return {
+      user: {
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        status: u.status,
+        emailVerifiedAt: u.emailVerifiedAt,
+        isPlatformAdmin: Boolean(u.isPlatformAdmin),
+        hasSignature: Boolean(u.signatureDataUrl),
+        createdAt: u.createdAt,
+        updatedAt: u.updatedAt,
+      },
+      activeSessionsCount: 0,
+      companies,
+      paymentMethodsSummary: Array.from(methodMap.values()),
+      payments,
+      invoices,
+    };
+  }
+
+  async listPlatformInvoices(companyId?: string) {
+    return companyId
+      ? this.platformInvoices.filter((i) => i.companyId === companyId)
+      : [...this.platformInvoices];
+  }
+
+  async createPlatformInvoice(input: {
+    id: string;
+    companyId: string;
+    amount: number;
+    currency: string;
+    periodMonths: number;
+    dueDate: string;
+    notes?: string | null;
+    createdByUserId?: string | null;
+  }) {
+    const comp = this.companiesById.get(input.companyId);
+    if (!comp) return null;
+    const inv: import("./contracts/workspace.ts").PlatformInvoiceRecord = {
+      id: input.id,
+      invoiceNumber: `INV-${new Date().getFullYear()}-${String(this.platformInvoices.length + 1).padStart(4, "0")}`,
+      companyId: input.companyId,
+      companyName: comp.name,
+      amount: input.amount,
+      currency: input.currency,
+      periodMonths: input.periodMonths,
+      status: "pending",
+      dueDate: input.dueDate,
+      paidAt: null,
+      paymentId: null,
+      notes: input.notes ?? null,
+      createdByUserId: input.createdByUserId ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.platformInvoices.unshift(inv);
+    return inv;
+  }
+
+  async markPlatformInvoicePaid(input: {
+    invoiceId: string;
+    paymentMethod: import("./contracts/workspace.ts").PlatformPaymentMethod;
+    referenceNo?: string | null;
+    notes?: string | null;
+    recordedByUserId?: string | null;
+  }) {
+    const idx = this.platformInvoices.findIndex((i) => i.id === input.invoiceId);
+    if (idx === -1) return null;
+    const inv = this.platformInvoices[idx]!;
+    const payRes = await this.recordPlatformCompanyPayment({
+      id: `pay-${Date.now()}`,
+      companyId: inv.companyId,
+      amount: inv.amount,
+      currency: inv.currency,
+      paymentMethod: input.paymentMethod,
+      referenceNo: input.referenceNo ?? null,
+      periodMonths: inv.periodMonths,
+      paidAt: new Date(),
+      notes: input.notes ?? inv.notes,
+      recordedByUserId: input.recordedByUserId ?? null,
+    });
+    if (!payRes) return null;
+    const updated: import("./contracts/workspace.ts").PlatformInvoiceRecord = {
+      ...inv,
+      status: "paid",
+      paidAt: new Date(),
+      paymentId: payRes.payment.id,
+      updatedAt: new Date(),
+    };
+    this.platformInvoices[idx] = updated;
+    return { invoice: updated, payment: payRes.payment };
+  }
+
+  async updatePlatformInvoiceStatus(
+    invoiceId: string,
+    status: import("./contracts/workspace.ts").PlatformInvoiceStatus,
+  ) {
+    const idx = this.platformInvoices.findIndex((i) => i.id === invoiceId);
+    if (idx === -1) return null;
+    const updated = { ...this.platformInvoices[idx]!, status, updatedAt: new Date() };
+    this.platformInvoices[idx] = updated;
+    return updated;
+  }
+
+  async upsertCompanyResourceLimits(
+    companyId: string,
+    limits: {
+      maxBranches?: number | null;
+      maxVehicles?: number | null;
+      maxUsers?: number | null;
+      maxStorageMb?: number | null;
+      maxApiRequestsMonthly?: number | null;
+      notes?: string | null;
+    },
+  ) {
+    if (!this.companiesById.has(companyId)) return null;
+    const rec: import("./contracts/workspace.ts").CompanyResourceLimitsRecord = {
+      companyId,
+      maxBranches: limits.maxBranches ?? null,
+      maxVehicles: limits.maxVehicles ?? null,
+      maxUsers: limits.maxUsers ?? null,
+      maxStorageMb: limits.maxStorageMb ?? null,
+      maxApiRequestsMonthly: limits.maxApiRequestsMonthly ?? null,
+      notes: limits.notes ?? null,
+      updatedAt: new Date(),
+    };
+    this.companyLimitsById.set(companyId, rec);
+    return rec;
+  }
+
+  async updateCompanyBillingStatus(
+    companyId: string,
+    patch: {
+      billingStatus?: import("./contracts/workspace.ts").CompanyBillingStatus;
+      trialEndsAt?: Date | null;
+      paidUntil?: Date | null;
+      billingNotes?: string | null;
+    },
+  ) {
+    const ex = this.companiesById.get(companyId);
+    if (!ex) return null;
+    const updated = {
+      ...ex,
+      billingStatus: patch.billingStatus ?? ex.billingStatus ?? "trial",
+      trialEndsAt: patch.trialEndsAt !== undefined ? patch.trialEndsAt : (ex.trialEndsAt ?? null),
+      paidUntil: patch.paidUntil !== undefined ? patch.paidUntil : (ex.paidUntil ?? null),
+      billingNotes: patch.billingNotes !== undefined ? patch.billingNotes : (ex.billingNotes ?? null),
+      updatedAt: new Date(),
+    };
+    this.companiesById.set(companyId, updated);
+    return updated;
+  }
+
+  async recordPlatformCompanyPayment(
+    input: import("./contracts/workspace.ts").RecordPlatformPaymentInput,
+  ) {
+    const ex = this.companiesById.get(input.companyId);
+    if (!ex) return null;
+    const payment: import("./contracts/workspace.ts").PlatformCompanyPaymentRecord = {
+      id: input.id,
+      companyId: input.companyId,
+      companyName: ex.name,
+      amount: input.amount,
+      currency: input.currency,
+      paymentMethod: input.paymentMethod,
+      referenceNo: input.referenceNo ?? null,
+      periodMonths: input.periodMonths,
+      paidAt: input.paidAt,
+      notes: input.notes ?? null,
+      recordedByUserId: input.recordedByUserId ?? null,
+      createdAt: new Date(),
+    };
+    this.platformPayments.unshift(payment);
+
+    const baseDate =
+      ex.paidUntil && ex.paidUntil.getTime() > input.paidAt.getTime()
+        ? new Date(ex.paidUntil)
+        : new Date(input.paidAt);
+    baseDate.setMonth(baseDate.getMonth() + Math.max(1, input.periodMonths));
+
+    const updated = {
+      ...ex,
+      billingStatus: "paid" as const,
+      paidUntil: baseDate,
+      lastPaidAmount: input.amount,
+      lastPaidCurrency: input.currency,
+      lastPaidAt: input.paidAt,
+      updatedAt: new Date(),
+    };
+    this.companiesById.set(input.companyId, updated);
+    return { company: updated, payment };
+  }
+
+  async listPlatformCompanyPayments(companyId?: string) {
+    return companyId
+      ? this.platformPayments.filter((p) => p.companyId === companyId)
+      : [...this.platformPayments];
+  }
 }

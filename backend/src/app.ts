@@ -19,6 +19,7 @@ import { createWorkspaceRouter } from "./modules/workspace/workspaceRouter.ts";
 import { WorkspaceService } from "./modules/workspace/workspaceService.ts";
 import { createPartnerRouter } from "./modules/partner/partnerRouter.ts";
 import { createPartnerIntegrationsRouter } from "./modules/partner/partnerIntegrationsRouter.ts";
+import { createPlatformAdminRouter } from "./modules/platformAdmin/platformAdminRouter.ts";
 
 export function createApp(options: {
   env: BackendEnvConfig;
@@ -68,6 +69,7 @@ export function createApp(options: {
     emailAdapter,
     sessionTtlHours: env.sessionTtlHours,
     requireEmailVerification: env.requireEmailVerification ?? env.nodeEnv !== "development",
+    platformAdminEmails: env.platformAdminEmails,
   });
 
   const teamService = new TeamService({
@@ -145,6 +147,15 @@ export function createApp(options: {
       authService,
       teamService,
       fleetService,
+      env,
+    }),
+  );
+
+  app.use(
+    "/api/v1/platform-admin",
+    createPlatformAdminRouter({
+      authService,
+      store,
       env,
     }),
   );

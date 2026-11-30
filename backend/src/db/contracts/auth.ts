@@ -12,6 +12,7 @@ export interface UserRecord {
   emailVerifiedAt: Date | null;
   status: UserStatus;
   signatureDataUrl?: string | null;
+  isPlatformAdmin?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
