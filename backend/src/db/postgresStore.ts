@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import pg from "pg";
+import { serverTelemetryMonitor } from "../modules/platformAdmin/serverTelemetryMonitor.ts";
 import type { ContractVoucherRecord, ContractVoucherType, ReservationRecord, ReservationSource, ReservationStatus, VoucherPaymentMethod } from "./contracts/rentals.ts";
 import type { ActionTokenRecord, ActionTokenType, AuditLogInput, AuditLogRecord, AuthDataStore, BranchRecord, CompanyMembershipRecord, CompanyNetworkInvitationRecord, CompanyNetworkLinkRecord, CompanyOperatingMode, CompanyRecord, CompanyRoleRecord, CreateBranchInput, CreateCompanyInput, CreateCompanyMembershipInput, CreateCompanyRoleInput, CreateEmployeeInvitationInput, CreateFleetPriceListInput, CreateFleetVehicleInput, CreateNetworkInvitationInput, CreateNetworkLinkInput, CreatePurchaseOrderInput, CreateRentalInclusionInput, CreateVehicleBodyStyleInput, CreateVehicleColorInput, CreateVehiclePhotoInput, CreateVehicleVariantInput, CreateVendorInput, CustomerRecord, DriverRecord, EmployeeInvitationRecord, FleetPriceListRecord, FleetVehicleFilterOptions, FleetVehicleRecord, FleetVehicleStatus, NetworkInvitationStatus, NetworkLinkStatus, NetworkPermittedBranchRecord, PartnerApiKeyRecord, PartnerApiKeyStatus, PurchaseOrderItemRecord, PurchaseOrderRecord, PurchaseOrderStatus, ReceiveVehicleFromPoInput, RentalContractRecord, RentalContractStatus, RentalInclusionRecord, SessionRecord, UpdateBranchInput, UpdateCompanyInput, UpdateCompanyMembershipInput, UpdateCompanyRoleInput, UpdateFleetPriceListInput, UpdateFleetVehicleInput, UpdateRentalInclusionInput, UpdateVehicleVariantInput, UpdateVendorInput, UserRecord, UserStatus, VehicleBodyStyleRecord, VehicleCategory, VehicleColorRecord, VehicleMovementRecord, VehiclePhotoRecord, VehicleVariantRecord, VendorCategory, VendorRecord } from "./store.ts";
 
@@ -5261,16 +5262,27 @@ export class PostgresAuthDataStore implements AuthDataStore {
     );
   }
 
-  async listPlatformCompanies(): Promise<
+  async listPlatformCompanies(
+    uploadsDir?: string,
+  ): Promise<
     import("./contracts/workspace.ts").PlatformCompanyOverviewRow[]
   > {
     const res = await this.pool.query(
       `SELECT c.*,
               COALESCE(u.full_name, '') AS owner_name,
               COALESCE(u.email, '') AS owner_email,
+              COALESCE(
+                c.parent_company_id,
+                (SELECT cnl.main_company_id FROM company_network_links cnl
+                 WHERE cnl.local_company_id = c.id AND cnl.status != 'revoked'
+                 ORDER BY cnl.created_at DESC LIMIT 1)
+              ) AS resolved_parent_company_id,
               (SELECT COUNT(*)::int FROM branches b WHERE b.company_id = c.id) AS branch_count,
               (SELECT COUNT(*)::int FROM fleet_vehicles fv WHERE fv.company_id = c.id) AS vehicle_count,
               (SELECT COUNT(*)::int FROM rental_contracts rc WHERE rc.company_id = c.id) AS contract_count,
+              (SELECT COUNT(*)::int FROM reservations rv WHERE rv.company_id = c.id) AS reservation_count,
+              (SELECT COUNT(*)::int FROM customers cu WHERE cu.company_id = c.id) AS customer_count,
+              (SELECT COUNT(*)::int FROM drivers dr WHERE dr.company_id = c.id) AS driver_count,
               (SELECT COUNT(*)::int FROM company_memberships cm WHERE cm.company_id = c.id AND cm.status = 'active') AS member_count,
               (SELECT COUNT(DISTINCT lc.id)::int FROM companies lc
                 WHERE lc.parent_company_id = c.id
@@ -5285,35 +5297,93 @@ export class PostgresAuthDataStore implements AuthDataStore {
        LEFT JOIN company_resource_limits crl ON crl.company_id = c.id
        ORDER BY c.created_at DESC`,
     );
-    return res.rows.map((r) => ({
-      company: mapCompanyRow(r as DbCompanyRow),
-      ownerName: String(r.owner_name || ""),
-      ownerEmail: String(r.owner_email || ""),
-      branchCount: Number(r.branch_count || 0),
-      vehicleCount: Number(r.vehicle_count || 0),
-      contractCount: Number(r.contract_count || 0),
-      memberCount: Number(r.member_count || 0),
-      localPartnerCount: Number(r.local_partner_count || 0),
-      totalPaidAmount: Number(r.total_paid_amount || 0),
-      storageTotalBytes: 0,
-      partnerApiRequestsTotal: Number(r.partner_api_requests_total || 0),
-      limits:
-        r.limits_updated_at != null
-          ? {
-              companyId: String(r.id),
-              maxBranches: r.max_branches != null ? Number(r.max_branches) : null,
-              maxVehicles: r.max_vehicles != null ? Number(r.max_vehicles) : null,
-              maxUsers: r.max_users != null ? Number(r.max_users) : null,
-              maxStorageMb: r.max_storage_mb != null ? Number(r.max_storage_mb) : null,
-              maxApiRequestsMonthly:
-                r.max_api_requests_monthly != null
-                  ? Number(r.max_api_requests_monthly)
-                  : null,
-              notes: (r.limits_notes as string | null) ?? null,
-              updatedAt: new Date(r.limits_updated_at as string | Date),
-            }
+
+    const assetsRes = await this.pool.query<{ company_id: string; url: string }>(
+      `SELECT company_id, url FROM (
+         SELECT id AS company_id, logo_url AS url FROM companies
+         UNION ALL
+         SELECT company_id, photo_url AS url FROM fleet_vehicles
+         UNION ALL
+         SELECT company_id, photo_url AS url FROM vehicle_photos
+         UNION ALL
+         SELECT company_id, customer_signature_data_url AS url FROM rental_contracts
+         UNION ALL
+         SELECT company_id, return_contract_image_url AS url FROM rental_contracts
+         UNION ALL
+         SELECT cm.company_id, u.signature_data_url AS url
+         FROM company_memberships cm
+         JOIN users u ON u.id = cm.user_id
+       ) t WHERE url IS NOT NULL AND url != ''`,
+    );
+
+    const urlsByCompany = new Map<string, string[]>();
+    for (const a of assetsRes.rows) {
+      const cid = String(a.company_id);
+      const list = urlsByCompany.get(cid);
+      if (list) list.push(a.url);
+      else urlsByCompany.set(cid, [a.url]);
+    }
+
+    const effectiveUploadsDir = uploadsDir || path.resolve(process.cwd(), "uploads");
+
+    return res.rows.map((r) => {
+      const cid = String(r.id);
+      const branchCount = Number(r.branch_count || 0);
+      const vehicleCount = Number(r.vehicle_count || 0);
+      const contractCount = Number(r.contract_count || 0);
+      const reservationCount = Number(r.reservation_count || 0);
+      const customerCount = Number(r.customer_count || 0);
+      const driverCount = Number(r.driver_count || 0);
+      const memberCount = Number(r.member_count || 0);
+      const dbRecordCount =
+        branchCount +
+        vehicleCount +
+        contractCount +
+        reservationCount +
+        customerCount +
+        driverCount +
+        memberCount;
+
+      const urls = urlsByCompany.get(cid) ?? [];
+      const { diskBytes, inlineBytes } = this.measureAssetUrlsStorage(
+        urls,
+        effectiveUploadsDir,
+      );
+
+      return {
+        company: mapCompanyRow(r as DbCompanyRow),
+        ownerName: String(r.owner_name || ""),
+        ownerEmail: String(r.owner_email || ""),
+        resolvedParentCompanyId: r.resolved_parent_company_id
+          ? String(r.resolved_parent_company_id)
           : null,
-    }));
+        branchCount,
+        vehicleCount,
+        contractCount,
+        memberCount,
+        localPartnerCount: Number(r.local_partner_count || 0),
+        totalPaidAmount: Number(r.total_paid_amount || 0),
+        storageTotalBytes: diskBytes + inlineBytes,
+        dbRecordCount,
+        partnerApiRequestsTotal: Number(r.partner_api_requests_total || 0),
+        limits:
+          r.limits_updated_at != null
+            ? {
+                companyId: cid,
+                maxBranches: r.max_branches != null ? Number(r.max_branches) : null,
+                maxVehicles: r.max_vehicles != null ? Number(r.max_vehicles) : null,
+                maxUsers: r.max_users != null ? Number(r.max_users) : null,
+                maxStorageMb: r.max_storage_mb != null ? Number(r.max_storage_mb) : null,
+                maxApiRequestsMonthly:
+                  r.max_api_requests_monthly != null
+                    ? Number(r.max_api_requests_monthly)
+                    : null,
+                notes: (r.limits_notes as string | null) ?? null,
+                updatedAt: new Date(r.limits_updated_at as string | Date),
+              }
+            : null,
+      };
+    });
   }
 
   private measureAssetUrlsStorage(
@@ -5599,82 +5669,61 @@ export class PostgresAuthDataStore implements AuthDataStore {
     return total;
   }
 
-  private readCgroupNumber(filePath: string): number | null {
-    try {
-      if (!fs.existsSync(filePath)) return null;
-      const raw = fs.readFileSync(filePath, "utf8").trim();
-      if (!raw || raw === "max") return null;
-      const val = Number(raw);
-      return Number.isFinite(val) && val > 0 ? val : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private getContainerRamStats(): { ramTotalBytes: number; ramUsedBytes: number } {
-    const hostTotal = os.totalmem();
-    const hostUsed = Math.max(0, hostTotal - os.freemem());
-
-    // Linux cgroup v2 (Render, Railway, Docker, Kubernetes)
-    const v2Max = this.readCgroupNumber("/sys/fs/cgroup/memory.max");
-    const v2Cur = this.readCgroupNumber("/sys/fs/cgroup/memory.current");
-    if (v2Max != null && v2Max < hostTotal && v2Cur != null) {
-      return { ramTotalBytes: v2Max, ramUsedBytes: Math.min(v2Cur, v2Max) };
-    }
-
-    // Linux cgroup v1 fallback
-    const v1Max = this.readCgroupNumber("/sys/fs/cgroup/memory/memory.limit_in_bytes");
-    const v1Cur = this.readCgroupNumber("/sys/fs/cgroup/memory/memory.usage_in_bytes");
-    if (v1Max != null && v1Max < hostTotal && v1Cur != null) {
-      return { ramTotalBytes: v1Max, ramUsedBytes: Math.min(v1Cur, v1Max) };
-    }
-
-    return { ramTotalBytes: hostTotal, ramUsedBytes: hostUsed };
-  }
-
-  private getContainerCpuCores(): number {
-    const hostCores = os.cpus().length;
-    try {
-      // cgroup v2: "<quota> <period>"
-      if (fs.existsSync("/sys/fs/cgroup/cpu.max")) {
-        const [qRaw, pRaw] = fs.readFileSync("/sys/fs/cgroup/cpu.max", "utf8").trim().split(/\s+/);
-        if (qRaw && qRaw !== "max" && pRaw) {
-          const quota = Number(qRaw);
-          const period = Number(pRaw);
-          if (quota > 0 && period > 0) {
-            return Number(Math.min(hostCores, quota / period).toFixed(2));
-          }
-        }
-      }
-      // cgroup v1
-      const quota = this.readCgroupNumber("/sys/fs/cgroup/cpu/cpu.cfs_quota_us");
-      const period = this.readCgroupNumber("/sys/fs/cgroup/cpu/cpu.cfs_period_us");
-      if (quota != null && period != null && quota > 0 && period > 0) {
-        return Number(Math.min(hostCores, quota / period).toFixed(2));
-      }
-    } catch {
-      // Fallback to host cores
-    }
-    return hostCores;
-  }
-
   async getPlatformServerTelemetry(
     uploadsDir: string,
   ): Promise<import("./contracts/workspace.ts").PlatformServerTelemetry> {
-    const dbRes = await this.pool.query<{ db_size: string }>(
-      `SELECT pg_database_size(current_database())::bigint::text AS db_size`,
+    const dbRes = await this.pool.query<{
+      db_size: string;
+      active_conns: number;
+      max_conns: number;
+    }>(
+      `SELECT
+         pg_database_size(current_database())::bigint::text AS db_size,
+         (SELECT COUNT(*)::int FROM pg_stat_activity WHERE datname = current_database()) AS active_conns,
+         COALESCE(NULLIF(current_setting('max_connections', true), '')::int, 100) AS max_conns`,
     );
-    const dbSizeBytes = Number(dbRes.rows[0]?.db_size || 0);
-    const { ramTotalBytes, ramUsedBytes } = this.getContainerRamStats();
+    const dbRow = dbRes.rows[0];
+    const dbSizeBytes = Number(dbRow?.db_size || 0);
+    const dbActiveConnections = Number(dbRow?.active_conns || 1);
+    const dbMaxConnections = Number(dbRow?.max_conns || 100);
+
+    const companies = await this.listPlatformCompanies(uploadsDir);
+    let totalTenantStorageBytes = 0;
+    let totalDbRecords = 0;
+    for (const c of companies) {
+      totalTenantStorageBytes += c.storageTotalBytes;
+      totalDbRecords += c.dbRecordCount;
+    }
+
+    const snap = serverTelemetryMonitor.getSnapshot();
+    const uploadsDiskBytes = this.getDirectorySizeBytes(uploadsDir);
+
     return {
-      cpuCores: this.getContainerCpuCores(),
+      allocationMode: snap.allocationMode,
+      cpuCores: snap.vcpuCount,
+      hostCpuCores: snap.hostCpuCores,
+      cpuModel: snap.cpuModel,
+      processCpuPercent: snap.processCpuPercent,
       loadAvg1m: Number((os.loadavg()[0] ?? 0).toFixed(2)),
-      ramTotalBytes,
-      ramUsedBytes,
-      processRssBytes: process.memoryUsage().rss,
+      eventLoopMeanMs: snap.eventLoopMeanMs,
+      eventLoopP99Ms: snap.eventLoopP99Ms,
+      ramTotalBytes: snap.effectiveRamLimitBytes,
+      ramUsedBytes: snap.effectiveRamUsedBytes,
+      processRssBytes: snap.processRssBytes,
+      heapUsedBytes: snap.heapUsedBytes,
+      heapTotalBytes: snap.heapTotalBytes,
+      heapLimitBytes: snap.heapLimitBytes,
+      externalBytes: snap.externalBytes,
+      hostRamTotalBytes: snap.hostRamTotalBytes,
+      hostRamUsedBytes: snap.hostRamUsedBytes,
       dbSizeBytes,
-      uploadsDiskBytes: this.getDirectorySizeBytes(uploadsDir),
-      uptimeSeconds: Math.floor(process.uptime()),
+      dbActiveConnections,
+      dbMaxConnections,
+      uploadsDiskBytes,
+      totalTenantStorageBytes: Math.max(totalTenantStorageBytes, uploadsDiskBytes),
+      totalDbRecords,
+      uptimeSeconds: snap.uptimeSeconds,
+      history: snap.history,
     };
   }
 

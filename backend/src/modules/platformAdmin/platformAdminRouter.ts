@@ -97,7 +97,7 @@ export function createPlatformAdminRouter(options: {
 
   router.get("/overview", async (_req, res, next) => {
     try {
-      const rows = await store.listPlatformCompanies();
+      const rows = await store.listPlatformCompanies(env.uploadsDir);
       const payments = await store.listPlatformCompanyPayments();
       const serverTelemetry = await store.getPlatformServerTelemetry(env.uploadsDir);
 
@@ -160,11 +160,13 @@ export function createPlatformAdminRouter(options: {
 
   router.get("/companies", async (_req, res, next) => {
     try {
-      const rows = await store.listPlatformCompanies();
+      const rows = await store.listPlatformCompanies(env.uploadsDir);
       res.status(200).json({
         ok: true,
         data: rows.map((r) => ({
           id: r.company.id,
+          ownerUserId: r.company.ownerUserId,
+          parentCompanyId: r.resolvedParentCompanyId ?? r.company.parentCompanyId ?? null,
           name: r.company.name,
           legalName: r.company.legalName,
           logoUrl: r.company.logoUrl,
@@ -181,6 +183,8 @@ export function createPlatformAdminRouter(options: {
           contractCount: r.contractCount,
           memberCount: r.memberCount,
           localPartnerCount: r.localPartnerCount,
+          storageTotalBytes: r.storageTotalBytes,
+          dbRecordCount: r.dbRecordCount,
           partnerApiRequestsTotal: r.partnerApiRequestsTotal,
           limits: r.limits,
           billingStatus: r.company.billingStatus ?? "trial",

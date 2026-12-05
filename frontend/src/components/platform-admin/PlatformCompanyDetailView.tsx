@@ -973,7 +973,7 @@ export function PlatformCompanyDetailView({
               value={payAmount}
               onChange={(e) => setPayAmount(e.target.value)}
               placeholder="0.00"
-              className="!h-10 font-mono font-bold"
+              className="font-mono font-bold"
             />
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
@@ -1026,13 +1026,12 @@ export function PlatformCompanyDetailView({
             label={isRtl ? "رقم المرجع" : "Reference #"}
             value={payRef}
             onChange={(e) => setPayRef(e.target.value)}
-            className="!h-10 font-mono"
+            className="font-mono"
           />
           <FormInput
             label={isRtl ? "ملاحظات" : "Notes"}
             value={payNotes}
             onChange={(e) => setPayNotes(e.target.value)}
-            className="!h-10"
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setIsPayOpen(false)}>
@@ -1063,7 +1062,7 @@ export function PlatformCompanyDetailView({
               value={invAmount}
               onChange={(e) => setInvAmount(e.target.value)}
               placeholder="0.00"
-              className="!h-10 font-mono font-bold"
+              className="font-mono font-bold"
             />
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
@@ -1101,14 +1100,13 @@ export function PlatformCompanyDetailView({
               label={isRtl ? "تاريخ الاستحقاق *" : "Due Date *"}
               value={invDueDate}
               onChange={(e) => setInvDueDate(e.target.value)}
-              className="!h-10 font-mono"
+              className="font-mono"
             />
           </div>
           <FormInput
             label={isRtl ? "ملاحظات الفاتورة" : "Invoice Notes"}
             value={invNotes}
             onChange={(e) => setInvNotes(e.target.value)}
-            className="!h-10"
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setIsInvOpen(false)}>
@@ -1157,7 +1155,7 @@ export function PlatformCompanyDetailView({
               label={isRtl ? "رقم المرجع" : "Reference #"}
               value={invPayRef}
               onChange={(e) => setInvPayRef(e.target.value)}
-              className="!h-10 font-mono"
+              className="font-mono"
             />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setPayingInvoice(null)}>

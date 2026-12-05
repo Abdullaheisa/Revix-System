@@ -85,15 +85,40 @@ export interface CompanyRealResourceMetrics {
   dbRecordCount: number;
 }
 
+export interface PlatformTelemetryHistoryPoint {
+  ts: string;
+  cpuPercent: number;
+  rssBytes: number;
+  heapUsedBytes: number;
+  eventLoopP99Ms: number;
+}
+
 export interface PlatformServerTelemetry {
+  allocationMode: "container" | "process_heap";
   cpuCores: number;
+  hostCpuCores: number;
+  cpuModel: string;
+  processCpuPercent: number;
   loadAvg1m: number;
+  eventLoopMeanMs: number;
+  eventLoopP99Ms: number;
   ramTotalBytes: number;
   ramUsedBytes: number;
   processRssBytes: number;
+  heapUsedBytes: number;
+  heapTotalBytes: number;
+  heapLimitBytes: number;
+  externalBytes: number;
+  hostRamTotalBytes: number;
+  hostRamUsedBytes: number;
   dbSizeBytes: number;
+  dbActiveConnections: number;
+  dbMaxConnections: number;
   uploadsDiskBytes: number;
+  totalTenantStorageBytes: number;
+  totalDbRecords: number;
   uptimeSeconds: number;
+  history: PlatformTelemetryHistoryPoint[];
 }
 
 export interface PlatformUserCompanyMembershipSummary {
@@ -154,6 +179,7 @@ export interface PlatformCompanyOverviewRow {
   company: CompanyRecord;
   ownerName: string;
   ownerEmail: string;
+  resolvedParentCompanyId: string | null;
   branchCount: number;
   vehicleCount: number;
   contractCount: number;
@@ -161,6 +187,7 @@ export interface PlatformCompanyOverviewRow {
   localPartnerCount: number;
   totalPaidAmount: number;
   storageTotalBytes: number;
+  dbRecordCount: number;
   partnerApiRequestsTotal: number;
   limits: CompanyResourceLimitsRecord | null;
 }

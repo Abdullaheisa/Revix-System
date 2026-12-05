@@ -419,7 +419,7 @@ export function PlatformInvoicesView({ isRtl }: PlatformInvoicesViewProps) {
               label={isRtl ? "المبلغ *" : "Amount *"}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="!h-10 font-mono font-bold"
+              className="font-mono font-bold"
             />
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-revix-dark">
@@ -457,14 +457,13 @@ export function PlatformInvoicesView({ isRtl }: PlatformInvoicesViewProps) {
               label={isRtl ? "تاريخ الاستحقاق *" : "Due Date *"}
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
-              className="!h-10 font-mono"
+              className="font-mono"
             />
           </div>
           <FormInput
             label={isRtl ? "ملاحظات" : "Notes"}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="!h-10"
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setIsNewOpen(false)}>
@@ -513,7 +512,7 @@ export function PlatformInvoicesView({ isRtl }: PlatformInvoicesViewProps) {
               label={isRtl ? "رقم المرجع" : "Reference #"}
               value={payRef}
               onChange={(e) => setPayRef(e.target.value)}
-              className="!h-10 font-mono"
+              className="font-mono"
             />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setPayingInvoice(null)}>

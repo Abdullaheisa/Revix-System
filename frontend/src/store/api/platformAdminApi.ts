@@ -46,15 +46,40 @@ export interface CompanyRealResourceMetricsDto {
   dbRecordCount: number;
 }
 
+export interface PlatformTelemetryHistoryPointDto {
+  ts: string;
+  cpuPercent: number;
+  rssBytes: number;
+  heapUsedBytes: number;
+  eventLoopP99Ms: number;
+}
+
 export interface PlatformServerTelemetryDto {
+  allocationMode?: "container" | "process_heap";
   cpuCores: number;
+  hostCpuCores?: number;
+  cpuModel?: string;
+  processCpuPercent?: number;
   loadAvg1m: number;
+  eventLoopMeanMs?: number;
+  eventLoopP99Ms?: number;
   ramTotalBytes: number;
   ramUsedBytes: number;
   processRssBytes: number;
+  heapUsedBytes?: number;
+  heapTotalBytes?: number;
+  heapLimitBytes?: number;
+  externalBytes?: number;
+  hostRamTotalBytes?: number;
+  hostRamUsedBytes?: number;
   dbSizeBytes: number;
+  dbActiveConnections?: number;
+  dbMaxConnections?: number;
   uploadsDiskBytes: number;
+  totalTenantStorageBytes?: number;
+  totalDbRecords?: number;
   uptimeSeconds: number;
+  history?: PlatformTelemetryHistoryPointDto[];
 }
 
 export interface PlatformUserCompanyMembershipDto {
@@ -130,6 +155,8 @@ export interface PlatformOverviewDto {
 
 export interface PlatformCompanyDto {
   id: string;
+  ownerUserId?: string;
+  parentCompanyId?: string | null;
   name: string;
   legalName: string;
   logoUrl: string | null;
@@ -146,6 +173,8 @@ export interface PlatformCompanyDto {
   contractCount: number;
   memberCount: number;
   localPartnerCount: number;
+  storageTotalBytes?: number;
+  dbRecordCount?: number;
   partnerApiRequestsTotal: number;
   limits: CompanyResourceLimitsDto | null;
   billingStatus: CompanyBillingStatus;

@@ -2916,7 +2916,7 @@ export class InMemoryAuthDataStore implements AuthDataStore {
   private platformInvoices: import("./contracts/workspace.ts").PlatformInvoiceRecord[] = [];
   private companyLimitsById = new Map<string, import("./contracts/workspace.ts").CompanyResourceLimitsRecord>();
 
-  async listPlatformCompanies(): Promise<
+  async listPlatformCompanies(_uploadsDir?: string): Promise<
     import("./contracts/workspace.ts").PlatformCompanyOverviewRow[]
   > {
     const rows: import("./contracts/workspace.ts").PlatformCompanyOverviewRow[] = [];
@@ -2949,6 +2949,7 @@ export class InMemoryAuthDataStore implements AuthDataStore {
         company,
         ownerName: owner?.fullName || "",
         ownerEmail: owner?.email || "",
+        resolvedParentCompanyId: company.parentCompanyId ?? null,
         branchCount,
         vehicleCount,
         contractCount,
@@ -2956,6 +2957,7 @@ export class InMemoryAuthDataStore implements AuthDataStore {
         localPartnerCount,
         totalPaidAmount,
         storageTotalBytes: 0,
+        dbRecordCount: branchCount + vehicleCount + contractCount + memberCount,
         partnerApiRequestsTotal: 0,
         limits: this.companyLimitsById.get(company.id) ?? null,
       });
@@ -3019,16 +3021,36 @@ export class InMemoryAuthDataStore implements AuthDataStore {
     };
   }
 
-  async getPlatformServerTelemetry(_uploadsDir: string) {
+  async getPlatformServerTelemetry(
+    _uploadsDir: string,
+  ): Promise<import("./contracts/workspace.ts").PlatformServerTelemetry> {
+    const mem = process.memoryUsage();
     return {
+      allocationMode: "process_heap",
       cpuCores: 2,
+      hostCpuCores: 2,
+      cpuModel: "vCPU",
+      processCpuPercent: 2.5,
       loadAvg1m: 0.2,
-      ramTotalBytes: 8 * 1024 * 1024 * 1024,
-      ramUsedBytes: 2 * 1024 * 1024 * 1024,
-      processRssBytes: process.memoryUsage().rss,
+      eventLoopMeanMs: 0.5,
+      eventLoopP99Ms: 1.8,
+      ramTotalBytes: 2 * 1024 * 1024 * 1024,
+      ramUsedBytes: mem.rss,
+      processRssBytes: mem.rss,
+      heapUsedBytes: mem.heapUsed,
+      heapTotalBytes: mem.heapTotal,
+      heapLimitBytes: 2 * 1024 * 1024 * 1024,
+      externalBytes: (mem.external || 0) + (mem.arrayBuffers || 0),
+      hostRamTotalBytes: 8 * 1024 * 1024 * 1024,
+      hostRamUsedBytes: 2 * 1024 * 1024 * 1024,
       dbSizeBytes: 0,
+      dbActiveConnections: 1,
+      dbMaxConnections: 100,
       uploadsDiskBytes: 0,
+      totalTenantStorageBytes: 0,
+      totalDbRecords: 0,
       uptimeSeconds: Math.floor(process.uptime()),
+      history: [],
     };
   }
 

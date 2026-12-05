@@ -87,7 +87,7 @@ export interface AuthDataStore {
   ): Promise<CompanyRecord | null>;
 
   // Platform Owner (Super Admin) monitoring & billing status
-  listPlatformCompanies(): Promise<PlatformCompanyOverviewRow[]>;
+  listPlatformCompanies(uploadsDir?: string): Promise<PlatformCompanyOverviewRow[]>;
   updateCompanyBillingStatus(
     companyId: string,
     patch: {
