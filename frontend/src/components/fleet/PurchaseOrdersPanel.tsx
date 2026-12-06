@@ -13,18 +13,51 @@ import { getApiErrorMessage } from "@/lib/api/errors";
 
 import { useEffect, useMemo, useState } from "react";
 import { ConvertPoVehiclePage } from "./ConvertPoVehiclePage";
+import { PurchaseInvoiceEditorPage } from "@/components/finance/PurchaseInvoiceEditorPage";
+import { PurchaseInvoiceDocumentView } from "@/components/finance/PurchaseInvoiceDocumentView";
+import { PaymentMethodFields } from "@/components/finance/PaymentMethodFields";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { SignaturePadModal } from "@/components/shared/SignaturePadModal";
 import { formatCompanyDate, formatCompanyDateTime } from "@/lib/date/companyDate";
 import { useAppDispatch } from "@/store/hooks";
-import { setPendingFleetReceiveContext } from "@/store/slices/workspaceSlice";
+import { navigateToWorkspacePage, setPendingFleetReceiveContext } from "@/store/slices/workspaceSlice";
 import { RevixIcon } from "@/components/ui/RevixIcons";
 import { RevixSelect } from "@/components/ui/RevixSelect";
 import { RevixDatePicker } from "@/components/ui/RevixDatePicker";
 import { RevixPagination } from "@/components/ui/RevixPagination";
-import { DetailTileCard, RevixConfirmModal } from "@/components/shared/workspace";
+import { CitySelectField, CountrySelectField, DetailTileCard, RevixConfirmModal, StudioModal } from "@/components/shared/workspace";
+import { getCitiesForCountry } from "@/lib/workspace/countryCatalog";
 import { usePersistedPage } from "@/lib/workspace/usePersistedPage";
-import { useCreatePurchaseOrderMutation, useLazyListPurchaseOrdersQuery, useListPurchaseOrdersQuery, useListVariantsQuery, useListVendorsQuery, useListVehiclesQuery, useReceiveVehicleMutation, useSignPurchaseOrderMutation, useUpdatePurchaseOrderStatusMutation, type CreatePurchaseOrderItemInput, type PurchaseOrderDto, type PurchaseOrderStatus, type PaymentTermsType } from "@/store/api/fleetApi";
+import {
+  useConvertPurchaseOrderToInvoiceMutation,
+  useCreatePurchaseOrderMutation,
+  useCreateVendorMutation,
+  useIssuePurchaseInvoiceMutation,
+  useLazyListPurchaseOrdersQuery,
+  useListPurchaseOrdersQuery,
+  useListVariantsQuery,
+  useListVehiclesQuery,
+  useListVendorsQuery,
+  useReceiveVehicleMutation,
+  useRecordPurchaseInvoicePaymentMutation,
+  useSignPurchaseOrderMutation,
+  useUpdatePurchaseOrderStatusMutation,
+  type CreatePurchaseOrderItemInput,
+  type InvoiceDiscountType,
+  type PaymentTermsType,
+  type PurchaseOrderDto,
+  type PurchaseOrderStatus,
+  type VendorCategory,
+  type VendorDto,
+} from "@/store/api/fleetApi";
+import {
+  ADJUSTMENT_ACCOUNTS,
+  BANK_CASH_ACCOUNTS,
+  EXPENSE_ASSET_ACCOUNTS,
+  PAYABLE_ACCOUNTS,
+  PAYMENT_METHOD_OPTIONS,
+  formatAccountLabel,
+} from "@/lib/finance/accounts";
 import { exportStyledExcel } from "@/lib/export/excelExport";
 import { useGetWorkspaceContextQuery } from "@/store/api/workspaceApi";
 import type { BranchDto } from "@/store/api/workspaceApi";
@@ -111,11 +144,15 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
   const { data: vehiclesData } = useListVehiclesQuery();
 
   const [createPurchaseOrder, { isLoading: isCreating }] = useCreatePurchaseOrderMutation();
+  const [createVendor, { isLoading: isCreatingVendor }] = useCreateVendorMutation();
   const [updateStatus, { isLoading: isUpdatingStatus }] = useUpdatePurchaseOrderStatusMutation();
   const [receiveVehicle, { isLoading: isReceiving }] = useReceiveVehicleMutation();
+  const [recordInvoicePayment, { isLoading: isRecordingInvoicePay }] = useRecordPurchaseInvoicePaymentMutation();
+  const [issuePurchaseInvoice, { isLoading: isIssuingInvoice }] = useIssuePurchaseInvoiceMutation();
+  const [convertPoToInvoice, { isLoading: isConvertingToInvoice }] = useConvertPurchaseOrderToInvoiceMutation();
   const [signPurchaseOrder, { isLoading: isSigning }] = useSignPurchaseOrderMutation();
   const [unitPaging, setUnitPaging] = useState({ id: "", page: 1 });
-  const [detailSection, setDetailSection] = useState<"vehicles" | "terms" | "activity">("vehicles");
+  const [detailSection, setDetailSection] = useState<"vehicles" | "invoice" | "terms" | "activity">("vehicles");
   const [isSignModalOpen, setIsSignModalOpen] = useState(false);
 
   const [checkedSteps, setCheckedSteps] = useState<number[]>([]);
@@ -134,7 +171,39 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
   const [formPaymentTermsDays, setFormPaymentTermsDays] = useState<number>(30);
   const [formPaymentTermsConfig, setFormPaymentTermsConfig] = useState<string | null>("Net 30");
   const [formPaymentScheduleSummary, setFormPaymentScheduleSummary] = useState<string>("");
+  const [formVendorInvoiceRef, setFormVendorInvoiceRef] = useState("");
+  const [formInvoiceIssueDate, setFormInvoiceIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [formInvoiceDueDate, setFormInvoiceDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [isConvertInvoiceModalOpen, setIsConvertInvoiceModalOpen] = useState(false);
+  const [convertInvoiceError, setConvertInvoiceError] = useState<string | null>(null);
+  const [formInvSubject, setFormInvSubject] = useState("");
+  const [formInvDiscountType, setFormInvDiscountType] = useState<InvoiceDiscountType>("fixed");
+  const [formInvDiscountValue, setFormInvDiscountValue] = useState<string>("0");
+  const [formInvTaxRate, setFormInvTaxRate] = useState<string>("0");
+  const [formInvAdjustmentAmount, setFormInvAdjustmentAmount] = useState<string>("0");
+  const [formInvAdjustmentLabel, setFormInvAdjustmentLabel] = useState("");
+  const [formInvNotes, setFormInvNotes] = useState("");
+  const [formInvTerms, setFormInvTerms] = useState("");
+  const [formInvAttachmentName, setFormInvAttachmentName] = useState<string | null>(null);
+  const [formInvAttachmentDataUrl, setFormInvAttachmentDataUrl] = useState<string | null>(null);
+  const [formInvExpenseAccount, setFormInvExpenseAccount] = useState("1510");
+  const [formInvPayableAccount, setFormInvPayableAccount] = useState("2110");
+  const [formInvAdjustmentAccount, setFormInvAdjustmentAccount] = useState("5290");
+  const [formInvMarkPaid, setFormInvMarkPaid] = useState(false);
+  const [formInvPayMethod, setFormInvPayMethod] = useState("bank_transfer");
+  const [formInvBankAccount, setFormInvBankAccount] = useState("1110");
+  const [formInvPayRef, setFormInvPayRef] = useState("");
   const [formNotes, setFormNotes] = useState("");
+  // Quick payment state on PO Invoice detail tab
+  const [poPayAmount, setPoPayAmount] = useState("");
+  const [poPayMethod, setPoPayMethod] = useState("bank_transfer");
+  const [poPayBankAccount, setPoPayBankAccount] = useState("1110");
+  const [poPayRef, setPoPayRef] = useState("");
+  const [isPoPayModalOpen, setIsPoPayModalOpen] = useState(false);
   const [formItems, setFormItems] = useState<CreatePurchaseOrderItemInput[]>([
     { variantId: "", quantity: 1, unitPrice: 0, vin: "", color: "", notes: "" },
   ]);
@@ -142,6 +211,25 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
   const [chassisByUnitKey, setChassisByUnitKey] = useState<Record<string, string>>({});
   const [draftChassisByUnitKey, setDraftChassisByUnitKey] = useState<Record<string, string>>({});
   const [createError, setCreateError] = useState<string | null>(null);
+
+  // Inline Quick Add Vendor Modal State (inside Create PO)
+  const [isAddVendorModalOpen, setIsAddVendorModalOpen] = useState(false);
+  const [justCreatedVendor, setJustCreatedVendor] = useState<VendorDto | null>(null);
+  const [newVendorName, setNewVendorName] = useState("");
+  const [newVendorLegalName, setNewVendorLegalName] = useState("");
+  const [newVendorCategory, setNewVendorCategory] = useState<VendorCategory>("dealership");
+  const [newVendorContact, setNewVendorContact] = useState("");
+  const [newVendorPhone, setNewVendorPhone] = useState("");
+  const [newVendorEmail, setNewVendorEmail] = useState("");
+  const [newVendorCountry, setNewVendorCountry] = useState(
+    activeBranch?.countryCode || wsContext?.data?.company?.countryCode || "EG",
+  );
+  const [newVendorCity, setNewVendorCity] = useState(
+    activeBranch?.city || wsContext?.data?.company?.city || "Cairo",
+  );
+  const [newVendorCr, setNewVendorCr] = useState("");
+  const [newVendorTax, setNewVendorTax] = useState("");
+  const [newVendorError, setNewVendorError] = useState<string | null>(null);
 
   // Form State for Receiving Vehicle
   const [recvItemId, setRecvItemId] = useState("");
@@ -181,9 +269,29 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
 
 
 
+  const nextAssetBaseSeq = useMemo(() => {
+    let maxSeq = 0;
+    for (const v of vehiclesData?.data ?? []) {
+      if (v.assetCode) {
+        const m = /^(?:VEH-)?(\d+)$/.exec(v.assetCode);
+        if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
+      }
+    }
+    for (const p of purchaseOrders) {
+      for (const it of p.items ?? []) {
+        if (it.assetCode) {
+          const m = /^(?:VEH-)?(\d+)$/.exec(it.assetCode);
+          if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
+        }
+      }
+    }
+    return maxSeq;
+  }, [vehiclesData?.data, purchaseOrders]);
+
   const expandedVehicleUnits = useMemo(() => {
     const units: Array<{
       key: string;
+      previewAssetCode: string;
       rowIndex: number;
       unitIndex: number;
       variantId: string;
@@ -192,13 +300,16 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
       unitPrice: number;
       notes?: string | null;
     }> = [];
+    let seq = nextAssetBaseSeq;
     formItems.forEach((item, rowIndex) => {
       const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
       const v = variants.find((vr) => vr.id === item.variantId);
       const variantLabel = v ? [v.make, v.model, v.trim].filter(Boolean).join(" ") : "—";
       for (let u = 0; u < qty; u++) {
+        seq += 1;
         units.push({
           key: `${rowIndex}-${u}`,
+          previewAssetCode: String(seq).padStart(4, "0"),
           rowIndex,
           unitIndex: u,
           variantId: item.variantId,
@@ -210,8 +321,79 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
       }
     });
     return units;
-  }, [formItems, variants]);
-  const vendors = useMemo(() => vendorsData?.data ?? [], [vendorsData?.data]);
+  }, [formItems, variants, nextAssetBaseSeq]);
+  const vendors = useMemo(() => {
+    const base = vendorsData?.data ?? [];
+    if (justCreatedVendor && !base.some((v) => v.id === justCreatedVendor.id)) {
+      return [justCreatedVendor, ...base];
+    }
+    return base;
+  }, [vendorsData?.data, justCreatedVendor]);
+
+  function openQuickAddVendorModal() {
+    const defaultCountry =
+      activeBranch?.countryCode || wsContext?.data?.company?.countryCode || "EG";
+    const cities = getCitiesForCountry(defaultCountry);
+    setNewVendorName("");
+    setNewVendorLegalName("");
+    setNewVendorCategory("dealership");
+    setNewVendorContact("");
+    setNewVendorPhone("");
+    setNewVendorEmail("");
+    setNewVendorCountry(defaultCountry);
+    setNewVendorCity(activeBranch?.city || cities[0]?.value || "Cairo");
+    setNewVendorCr("");
+    setNewVendorTax("");
+    setNewVendorError(null);
+    setIsAddVendorModalOpen(true);
+  }
+
+  async function handleQuickCreateVendor(e: React.FormEvent) {
+    e.preventDefault();
+    setNewVendorError(null);
+    if (!newVendorName.trim() || !newVendorContact.trim() || !newVendorPhone.trim()) {
+      setNewVendorError(
+        isRtl
+          ? "برجاء إدخال اسم المورد، مسؤول التواصل، ورقم الهاتف."
+          : "Please enter vendor name, contact person, and phone number.",
+      );
+      return;
+    }
+
+    try {
+      const res = await createVendor({
+        name: newVendorName.trim(),
+        legalName: newVendorLegalName.trim() || null,
+        category: newVendorCategory,
+        contactPerson: newVendorContact.trim(),
+        phone: newVendorPhone.trim(),
+        email: newVendorEmail.trim() || null,
+        countryCode: newVendorCountry.trim().toUpperCase(),
+        city: newVendorCity.trim() || "Cairo",
+        commercialRegister: newVendorCr.trim() || null,
+        taxNumber: newVendorTax.trim() || null,
+        paymentTermsDays: 30,
+        paymentTermsType: "net_terms",
+        paymentTermsConfig: "Net 30",
+      }).unwrap();
+
+      const createdV = res.data;
+      if (createdV) {
+        setJustCreatedVendor(createdV);
+        setFormVendorId(createdV.id);
+        const terms = formatVendorPaymentTerms(createdV, isRtl);
+        setFormPaymentTermsType(terms.type);
+        setFormPaymentTermsDays(createdV.paymentTermsDays ?? 30);
+        setFormPaymentTermsConfig(createdV.paymentTermsConfig || null);
+      }
+      setIsAddVendorModalOpen(false);
+    } catch (err: unknown) {
+      setNewVendorError(
+        getApiErrorMessage(err) ||
+          (isRtl ? "تعذر إضافة المورد." : "Failed to create vendor."),
+      );
+    }
+  }
 
 
   const formCalculatedTotal = useMemo(() => {
@@ -240,6 +422,10 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
       setFormPaymentTermsConfig("Net 30");
     }
     setFormPaymentScheduleSummary("");
+    setFormVendorInvoiceRef("");
+    const due = new Date();
+    due.setDate(due.getDate() + (defaultVendor?.paymentTermsDays ?? 30));
+    setFormInvoiceDueDate(due.toISOString().slice(0, 10));
     setFormNotes("");
     const defaultVariantId = variants[0]?.id || "";
     setFormItems([
@@ -315,7 +501,7 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
         const year = v?.modelYear || "—";
         return `
           <tr>
-            <td style="text-align:center;font-family:monospace;">${idx + 1}</td>
+            <td style="text-align:center;font-family:monospace;font-weight:700;">${item.assetCode || idx + 1}</td>
             <td style="font-weight:600;">${variation}</td>
             <td style="font-family:monospace;">${item.vin || "—"}</td>
             <td style="text-align:center;font-family:monospace;">${year}</td>
@@ -387,7 +573,7 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
     <div><span style="color:#6b7280;font-weight:600;">To (Vendor) :</span> <strong style="color:#111;">${matchedVendor?.name || po.vendorName || "—"}</strong></div>
     ${attentionPerson ? `<div><span style="color:#6b7280;font-weight:600;">Attention By :</span> <span style="color:#111;">${attentionPerson}</span></div>` : ""}
   </div>
-  <div class="subject"><span>Subject: Vehicles Purchase</span></div>
+  <div class="subject"><span>Subject: Variants Purchase</span></div>
   <p style="line-height:1.6;">
     We at <strong>${companyTitle}</strong> would like to thank you for your support.<br/>
     Kindly find below our LPO.
@@ -395,8 +581,8 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
   <table>
     <thead>
       <tr>
-        <th style="text-align:center;">NO</th>
-        <th style="text-align:left;">VARIATION</th>
+        <th style="text-align:center;">ASSET ID</th>
+        <th style="text-align:left;">VARIANT</th>
         <th style="text-align:left;">CHASSIS #</th>
         <th style="text-align:center;">YEAR</th>
         <th style="text-align:center;">EX COLOR</th>
@@ -524,6 +710,9 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
         totalAmount: formCalculatedTotal,
         upfrontPaid: Number(formUpfrontPaid) || 0,
         installmentsCount: Number(formInstallmentsCount) || 1,
+        vendorInvoiceRef: formVendorInvoiceRef.trim() || null,
+        invoiceDueDate: formInvoiceDueDate || null,
+        paymentTermsSummary: formPaymentScheduleSummary || null,
         notes: combinedNotes || null,
         items: expandedItems,
       }).unwrap();
@@ -555,6 +744,7 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
         setPendingFleetReceiveContext({
           purchaseOrderId: po.id,
           itemId: targetItem.id,
+          assetCode: targetItem.assetCode || undefined,
           variantId: targetItem.variantId,
           branchId: po.branchId ?? undefined,
           poNumber: po.poNumber,
@@ -631,6 +821,20 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
 
   if (selectedPoForDetails) {
     const po = selectedPoForDetails;
+    if (isConvertInvoiceModalOpen) {
+      return (
+        <PurchaseInvoiceEditorPage
+          isRtl={isRtl}
+          purchaseOrder={po}
+          onBack={() => setIsConvertInvoiceModalOpen(false)}
+          onSuccess={() => {
+            setIsConvertInvoiceModalOpen(false);
+            setDetailSection("invoice");
+            void refetchDetail();
+          }}
+        />
+      );
+    }
     const unitCount = (po.items ?? []).reduce((sum, item) => sum + item.quantity, 0);
     const unitPage = Math.min(unitPaging.id === po.id ? unitPaging.page : 1, Math.max(1, Math.ceil(unitCount / pageSize)));
     const firstUnit = (unitPage - 1) * pageSize;
@@ -677,7 +881,7 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
           {/* Subject */}
           <div className="text-center mb-5">
             <h1 className="inline-block border-b-2 border-black pb-0.5 text-sm font-bold tracking-wide">
-              Subject: Vehicles Purchase
+              Subject: Variants Purchase
             </h1>
           </div>
 
@@ -688,12 +892,12 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
             Kindly find below our LPO.
           </p>
 
-          {/* Vehicles Table matching LPO format */}
+          {/* Variants Table matching LPO format */}
           <table className="w-full border-collapse border border-gray-400 text-xs mb-6">
             <thead>
               <tr className="bg-gray-800 text-white">
-                <th className="border border-gray-400 px-2.5 py-2 text-center">NO</th>
-                <th className="border border-gray-400 px-2.5 py-2 text-start">VARIATION</th>
+                <th className="border border-gray-400 px-2.5 py-2 text-center">ASSET ID</th>
+                <th className="border border-gray-400 px-2.5 py-2 text-start">VARIANT</th>
                 <th className="border border-gray-400 px-2.5 py-2 text-start">CHASSIS #</th>
                 <th className="border border-gray-400 px-2.5 py-2 text-center">YEAR</th>
                 <th className="border border-gray-400 px-2.5 py-2 text-center">EX COLOR</th>
@@ -706,8 +910,8 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                 const v = variants.find((vr) => vr.id === item.variantId);
                 return (
                   <tr key={item.id}>
-                    <td className="border border-gray-300 px-2.5 py-2 text-center font-mono">
-                      {idx + 1}
+                    <td className="border border-gray-300 px-2.5 py-2 text-center font-mono font-bold">
+                      {item.assetCode || idx + 1}
                     </td>
                     <td className="border border-gray-300 px-2.5 py-2 font-semibold">
                       {v ? `${v.make} ${v.model} ${v.trim}` : item.variantId}
@@ -882,6 +1086,43 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                 <span>{isRtl ? "توقيع الطلب" : "Sign PO"}</span>
               </button>
             )}
+            {!po.invoice && po.status !== "cancelled" && (
+              <button
+                type="button"
+                disabled={po.status === "draft" || po.status === "pending_approval"}
+                title={
+                  po.status === "draft" || po.status === "pending_approval"
+                    ? isRtl
+                      ? "يجب اعتماد طلب الشراء أولاً قبل تحويله إلى فاتورة"
+                      : "Approve PO first before converting to invoice"
+                    : undefined
+                }
+                onClick={() => {
+                  const matchedV = vendors.find((v) => v.id === po.vendorId);
+                  const days = matchedV?.paymentTermsDays ?? 30;
+                  const today = new Date().toISOString().slice(0, 10);
+                  const d = new Date();
+                  d.setDate(d.getDate() + days);
+                  setFormVendorInvoiceRef("");
+                  setFormInvoiceIssueDate(today);
+                  setFormInvoiceDueDate(d.toISOString().slice(0, 10));
+                  setFormUpfrontPaid(Number(po.upfrontPaid || 0));
+                  setFormInstallmentsCount(Number(po.installmentsCount || 1));
+                  if (matchedV) {
+                    const terms = formatVendorPaymentTerms(matchedV, isRtl);
+                    setFormPaymentTermsType(terms.type);
+                    setFormPaymentTermsDays(days);
+                    setFormPaymentTermsConfig(matchedV.paymentTermsConfig || null);
+                  }
+                  setConvertInvoiceError(null);
+                  setIsConvertInvoiceModalOpen(true);
+                }}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <RevixIcon name="wallet" size={14} />
+                <span>{isRtl ? "تحويل إلى فاتورة" : "Convert to Invoice"}</span>
+              </button>
+            )}
             {(po.status === "draft" || po.status === "pending_approval") && canApprovePo && (
               <button
                 type="button"
@@ -922,11 +1163,11 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
         )}
 
         <nav aria-label={isRtl ? "أقسام الطلب" : "Order sections"} className="flex shrink-0 gap-1 overflow-x-auto border-b border-revix-border">
-          {(["vehicles", "terms", "activity"] as const).map((section, index) => (
+          {(["vehicles", "invoice", "terms", "activity"] as const).map((section, index) => (
             <button type="button" key={section} aria-current={detailSection === section ? "page" : undefined}
               onClick={() => setDetailSection(section)}
               className={`cursor-pointer shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors focus-visible:outline-revix-primary ${detailSection === section ? "border-revix-primary font-semibold text-revix-primary" : "border-transparent text-revix-secondary"}`}>
-              {(isRtl ? ["السيارات", "الدفع وشروط المورد", "سجل الطلب"] : ["Vehicles", "Payment & vendor terms", "Activity"])[index]}
+              {(isRtl ? ["الفارين", "الفاتورة", "المورد والشروط", "سجل الطلب"] : ["Variants", "Invoice", "Vendor & terms", "Activity"])[index]}
             </button>
           ))}
         </nav>
@@ -936,8 +1177,11 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
             <thead>
               <tr className="border-b border-revix-border bg-revix-surface/50 text-[11px] font-semibold uppercase tracking-wide text-revix-secondary">
                 <th className="px-4 py-3 text-start">#</th>
+                <th className="px-3 py-3 text-start">
+                  {isRtl ? "رقم الأصل (Asset ID)" : "Asset ID"}
+                </th>
                 <th className="px-4 py-3 text-start">
-                  {isRtl ? "الفئة والموديل" : "Variant"}
+                  {isRtl ? "الفارين" : "Variant"}
                 </th>
                 <th className="px-4 py-3 text-start">
                   {isRtl ? "اللون" : "Color"}
@@ -973,8 +1217,15 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                 const slots = Array.from({ length: Math.max(0, end - start) }, (_, idx) => start + idx);
 
                 return slots.map((slotIdx) => {
-                  const receivedCar = linkedVehicles[slotIdx];
+                  const matchedFleetAsset = (vehiclesData?.data ?? []).find(
+                    (fv) =>
+                      fv.purchaseOrderId === po.id &&
+                      ((item.assetCode && fv.assetCode === item.assetCode) ||
+                        (item.vin && fv.vin.toUpperCase() === item.vin.trim().toUpperCase())),
+                  );
+                  const receivedCar = linkedVehicles[slotIdx] ?? matchedFleetAsset;
                   const isConverted = Boolean(receivedCar) || slotIdx < Number(item.receivedCount || 0);
+                  const displayAssetId = receivedCar?.assetCode || item.assetCode || "—";
                   const displayVin = receivedCar?.vin || item.vin || "—";
                   const displayColor = receivedCar?.color || item.color || "—";
 
@@ -986,6 +1237,11 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                       <td className="px-4 py-3 font-mono font-semibold text-revix-secondary">
                         {itemIdx + 1}
                         {item.quantity > 1 ? `.${slotIdx + 1}` : ""}
+                      </td>
+                      <td className="px-3 py-3">
+                        <span className="inline-flex rounded-md border border-revix-primary/25 bg-revix-primary/10 px-2 py-0.5 font-mono text-xs font-bold text-revix-primary" dir="ltr">
+                          {displayAssetId}
+                        </span>
                       </td>
                       <td className="px-4 py-3 font-semibold text-revix-dark">
                         {displayVariantName}
@@ -999,18 +1255,18 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                       </td>
                       <td className="px-4 py-3 text-revix-secondary">
                         {isConverted
-                          ? (isRtl ? "مستلمة" : "Received")
-                          : (isRtl ? "لم تُستلم" : "Not received")}
+                          ? (isRtl ? "تم التحويل للأصول" : "Converted to Asset")
+                          : (isRtl ? "قيد التوريد" : "Pending receipt")}
                       </td>
                       <td className="px-2 py-2 text-center">
                         {receivedCar?.id ? (
                           <button type="button"
                             onClick={() => router.push(vehicleHref(receivedCar.id))}
-                            title={isRtl ? "فتح ملف السيارة" : "Open vehicle"}
-                            aria-label={(isRtl ? "فتح ملف السيارة " : "Open vehicle ") + displayVin}
-                            className="inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 font-medium text-revix-primary hover:bg-revix-surface hover:text-revix-primary">
+                            title={isRtl ? "فتح ملف الأصل" : "Open asset file"}
+                            aria-label={(isRtl ? "فتح ملف الأصل " : "Open asset ") + displayAssetId}
+                            className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 font-medium text-revix-primary hover:bg-revix-surface hover:text-revix-primary">
                             <RevixIcon name="eye" size={14} />
-                            {isRtl ? "ملف السيارة" : "Vehicle file"}
+                            {isRtl ? "ملف الأصل" : "Asset file"}
                           </button>
                         ) : !isConverted && po.status !== "cancelled" && po.status !== "draft" ? (
                           <button type="button"
@@ -1023,9 +1279,9 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                                 : undefined
                             }
                             onClick={() => handleOpenReceiveModal(po, item.id)}
-                            aria-label={(isRtl ? "استلام السيارة " : "Receive vehicle ") + displayVin}
-                            className="inline-flex h-8 items-center rounded-md border border-revix-primary/30 px-2 font-semibold text-revix-primary hover:bg-revix-primary/10 disabled:cursor-not-allowed disabled:opacity-45">
-                            {isRtl ? "استلام" : "Receive"}
+                            aria-label={(isRtl ? "استلام وتحويل الأصل " : "Receive & convert ") + displayAssetId}
+                            className="inline-flex h-8 cursor-pointer items-center rounded-md border border-revix-primary/30 px-2 font-semibold text-revix-primary hover:bg-revix-primary/10 disabled:cursor-not-allowed disabled:opacity-45">
+                            {isRtl ? "استلام وتحويل" : "Receive"}
                           </button>
                         ) : "—"}
                       </td>
@@ -1037,10 +1293,186 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
           </DataTable>
           <RevixPagination compact currentPage={unitPage} totalItems={unitCount} pageSize={pageSize}
             onPageChange={page => setUnitPaging({ id: po.id, page })} lang={isRtl ? "ar" : "en"}
-            itemLabel={isRtl ? "سيارة" : "vehicles"} className="shrink-0" />
+            itemLabel={isRtl ? "فارين" : "variants"} className="shrink-0" />
         </div>
 
         )}
+        {detailSection === "invoice" && (() => {
+          const inv = po.invoice;
+          if (!inv) {
+            const canConvertNow = po.status !== "draft" && po.status !== "pending_approval" && po.status !== "cancelled";
+            return (
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="rounded-2xl border border-dashed border-revix-border bg-revix-surface/40 p-8 text-center space-y-4">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-white border border-revix-border text-revix-primary">
+                    <RevixIcon name="file-text" size={22} />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-revix-dark">
+                      {isRtl ? "لم يتم تحويل طلب الشراء إلى فاتورة بعد" : "Not Converted to Invoice Yet"}
+                    </h3>
+                    <p className="mx-auto max-w-md text-xs text-revix-secondary leading-relaxed">
+                      {isRtl
+                        ? "طلب الشراء حالياً في مرحلة أمر الشراء فقط ولم يسمّع في قسم المالية. عند استلام فاتورة المورد واعتماد الطلب اضغط على (تحويل إلى فاتورة) لترحيلها إلى المالية."
+                        : "This order is still a Purchase Order and has not been posted to Finance. Once approved, click Convert to Invoice to issue the payable invoice in Finance."}
+                    </p>
+                  </div>
+                  {po.status !== "cancelled" && (
+                    <div>
+                      <button
+                        type="button"
+                        disabled={!canConvertNow}
+                        onClick={() => {
+                          const matchedV = vendors.find((v) => v.id === po.vendorId);
+                          const days = matchedV?.paymentTermsDays ?? 30;
+                          const today = new Date().toISOString().slice(0, 10);
+                          const d = new Date();
+                          d.setDate(d.getDate() + days);
+                          setFormVendorInvoiceRef("");
+                          setFormInvoiceIssueDate(today);
+                          setFormInvoiceDueDate(d.toISOString().slice(0, 10));
+                          setFormUpfrontPaid(Number(po.upfrontPaid || 0));
+                          setFormInstallmentsCount(Number(po.installmentsCount || 1));
+                          if (matchedV) {
+                            const terms = formatVendorPaymentTerms(matchedV, isRtl);
+                            setFormPaymentTermsType(terms.type);
+                            setFormPaymentTermsDays(days);
+                            setFormPaymentTermsConfig(matchedV.paymentTermsConfig || null);
+                          }
+                          setConvertInvoiceError(null);
+                          setIsConvertInvoiceModalOpen(true);
+                        }}
+                        className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-revix-primary px-5 text-xs font-bold text-white shadow-xs hover:bg-revix-primary-hover disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        <RevixIcon name="wallet" size={14} />
+                        <span>{isRtl ? "تحويل إلى فاتورة (Convert to Invoice)" : "Convert to Invoice"}</span>
+                      </button>
+                      {!canConvertNow && (
+                        <p className="mt-2 text-[11px] font-medium text-amber-700">
+                          {isRtl
+                            ? "ملاحظة: يجب توقيع واعتماد طلب الشراء أولاً قبل تحويله إلى فاتورة."
+                            : "Note: Sign and approve the Purchase Order first before converting to an invoice."}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          }
+
+          const totalVal = Number(inv.totalAmount);
+          const paidVal = Number(inv.paidAmount);
+          const remVal = Number(inv.remainingAmount);
+          const invStatus = inv.status;
+          return (
+            <div className="min-h-0 flex-1 overflow-y-auto space-y-4">
+              {inv && (
+                <PurchaseInvoiceDocumentView
+                  isRtl={isRtl}
+                  invoice={inv}
+                  purchaseOrder={po}
+                  isIssuing={isIssuingInvoice}
+                  onIssueInvoice={async () => {
+                    await issuePurchaseInvoice(inv.id).unwrap();
+                    void refetchDetail();
+                  }}
+                  onRecordPayment={() => {
+                    setPoPayAmount(String(remVal));
+                    setPoPayMethod("bank_transfer");
+                    setPoPayBankAccount("1110");
+                    setPoPayRef("");
+                    setIsPoPayModalOpen(true);
+                  }}
+                />
+              )}
+
+              {inv && (
+                <StudioModal
+                  isOpen={isPoPayModalOpen}
+                  onClose={() => setIsPoPayModalOpen(false)}
+                  maxWidthClass="max-w-md"
+                  title={`${isRtl ? "سداد دفعة — " : "Record Payment — "}${inv.invoiceNumber}`}
+                >
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const amt = Number(poPayAmount);
+                      if (!Number.isFinite(amt) || amt <= 0) return;
+                      await recordInvoicePayment({
+                        invoiceId: inv.id,
+                        amount: amt,
+                        paymentMethod: poPayMethod,
+                        bankAccountCode: poPayBankAccount || null,
+                        referenceNo: poPayRef.trim() || null,
+                      }).unwrap();
+                      setIsPoPayModalOpen(false);
+                      setPoPayAmount("");
+                      setPoPayRef("");
+                      void refetchDetail();
+                    }}
+                    className="space-y-4 text-xs"
+                    dir={isRtl ? "rtl" : "ltr"}
+                  >
+                    <div className="rounded-lg border border-revix-border bg-revix-surface/50 p-3 flex justify-between">
+                      <span className="text-revix-secondary">{isRtl ? "المتبقي:" : "Remaining:"}</span>
+                      <span className="font-mono font-bold text-amber-700" dir="ltr">
+                        {remVal.toLocaleString()} {po.currency}
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                        {isRtl ? "المبلغ المدفوع *" : "Payment Amount *"} ({po.currency})
+                      </label>
+                      <input
+                        type="number"
+                        min={0.01}
+                        max={remVal}
+                        step="0.01"
+                        required
+                        value={poPayAmount}
+                        onChange={(e) => setPoPayAmount(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-revix-border px-3 font-mono text-xs font-bold focus:border-revix-primary focus:outline-hidden"
+                      />
+                    </div>
+
+                    <PaymentMethodFields
+                      isRtl={isRtl}
+                      layout="stack"
+                      size="md"
+                      paymentMethod={poPayMethod}
+                      onPaymentMethodChange={setPoPayMethod}
+                      accountCode={poPayBankAccount}
+                      onAccountCodeChange={setPoPayBankAccount}
+                      referenceNo={poPayRef}
+                      onReferenceNoChange={setPoPayRef}
+                    />
+
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsPoPayModalOpen(false)}
+                        className="cursor-pointer rounded-lg border border-revix-border bg-white px-4 py-2 text-xs font-semibold text-revix-secondary hover:bg-revix-surface"
+                      >
+                        {isRtl ? "إلغاء" : "Cancel"}
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isRecordingInvoicePay || !Number(poPayAmount)}
+                        className="cursor-pointer rounded-lg bg-revix-primary px-5 py-2 text-xs font-bold text-white hover:bg-revix-primary-hover disabled:opacity-50"
+                      >
+                        {isRecordingInvoicePay
+                          ? isRtl ? "جاري التسجيل..." : "Recording..."
+                          : isRtl ? "تأكيد السداد" : "Confirm Payment"}
+                      </button>
+                    </div>
+                  </form>
+                </StudioModal>
+              )}
+            </div>
+          );
+        })()}
         {detailSection === "terms" && (() => {
           const allNotesLines = (po.notes || "")
             .split(/\r?\n/)
@@ -1091,7 +1523,7 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                         : "—",
                     },
                     {
-                      label: isRtl ? "السيارات المستلمة" : "Vehicles received",
+                      label: isRtl ? "الفارين المستلمة" : "Variants received",
                       value: `${totalReceived} / ${totalOrdered}`,
                     },
                     {
@@ -1227,6 +1659,519 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
           onCancel={() => setPendingDeletePo(null)}
         />
 
+        {/* Convert PO to Finance Invoice Modal */}
+        <StudioModal
+          isOpen={isConvertInvoiceModalOpen}
+          onClose={() => setIsConvertInvoiceModalOpen(false)}
+          maxWidthClass="max-w-3xl"
+          title={`${isRtl ? "تحويل طلب الشراء إلى فاتورة مالية — " : "Convert PO to Finance Invoice — "}${po.poNumber}`}
+        >
+          {(() => {
+            const sub = Number(po.totalAmount || 0);
+            const discVal = Math.max(0, Number(formInvDiscountValue || 0));
+            const discAmt =
+              formInvDiscountType === "percent"
+                ? (sub * Math.min(100, discVal)) / 100
+                : Math.min(sub, discVal);
+            const taxable = Math.max(0, sub - discAmt);
+            const tRate = Math.max(0, Math.min(100, Number(formInvTaxRate || 0)));
+            const tAmt = (taxable * tRate) / 100;
+            const adjAmt = Number(formInvAdjustmentAmount || 0);
+            const finalTotal = Math.max(0, Number((taxable + tAmt + adjAmt).toFixed(2)));
+
+            const submitConversion = async (saveAsDraft: boolean) => {
+              setConvertInvoiceError(null);
+              try {
+                await convertPoToInvoice({
+                  poId: po.id,
+                  vendorInvoiceRef: formVendorInvoiceRef.trim() || null,
+                  subject: formInvSubject.trim() || null,
+                  issueDate: formInvoiceIssueDate || undefined,
+                  dueDate: formInvoiceDueDate || null,
+                  discountType: formInvDiscountType,
+                  discountValue: discVal,
+                  taxRate: tRate,
+                  adjustmentAmount: adjAmt,
+                  adjustmentLabel: formInvAdjustmentLabel.trim() || null,
+                  upfrontPaid: formInvMarkPaid ? finalTotal : Number(formUpfrontPaid || 0),
+                  installmentsCount: Number(formInstallmentsCount || 1),
+                  paymentTermsSummary: formPaymentScheduleSummary || null,
+                  notes: formInvNotes.trim() || null,
+                  termsAndConditions: formInvTerms.trim() || null,
+                  attachmentName: formInvAttachmentName,
+                  attachmentDataUrl: formInvAttachmentDataUrl,
+                  payableAccountCode: formInvPayableAccount || null,
+                  expenseAccountCode: formInvExpenseAccount || null,
+                  adjustmentAccountCode: adjAmt !== 0 ? formInvAdjustmentAccount || null : null,
+                  saveAsDraft,
+                  markAsPaid: !saveAsDraft && formInvMarkPaid,
+                  paymentMethod: formInvPayMethod,
+                  bankAccountCode: formInvBankAccount || null,
+                  paymentReferenceNo: formInvPayRef.trim() || null,
+                }).unwrap();
+                setIsConvertInvoiceModalOpen(false);
+                setDetailSection("invoice");
+                void refetchDetail();
+              } catch (err) {
+                setConvertInvoiceError(
+                  getApiErrorMessage(err) ||
+                    (isRtl ? "تعذر تحويل الطلب إلى فاتورة." : "Failed to convert PO to invoice."),
+                );
+              }
+            };
+
+            return (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submitConversion(false);
+                }}
+                className="space-y-4 text-xs"
+                dir={isRtl ? "rtl" : "ltr"}
+              >
+                {convertInvoiceError && (
+                  <div role="alert" className="rounded-lg bg-revix-alert-soft p-3 text-xs text-revix-alert">
+                    {convertInvoiceError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-revix-dark mb-1">
+                      {isRtl ? "موضوع الفاتورة (Subject)" : "Invoice Subject"}
+                    </label>
+                    <input
+                      type="text"
+                      value={formInvSubject}
+                      onChange={(e) => setFormInvSubject(e.target.value)}
+                      placeholder={
+                        isRtl
+                          ? `مثال: فاتورة شراء سيارات — ${po.vendorName || po.poNumber}`
+                          : `e.g. Fleet purchase — ${po.vendorName || po.poNumber}`
+                      }
+                      className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 text-xs text-revix-dark focus:border-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark mb-1">
+                      {isRtl ? "رقم فاتورة المورد" : "Vendor Invoice Ref #"}
+                    </label>
+                    <input
+                      type="text"
+                      value={formVendorInvoiceRef}
+                      onChange={(e) => setFormVendorInvoiceRef(e.target.value)}
+                      placeholder="INV-2026-001"
+                      dir="ltr"
+                      className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs text-revix-dark focus:border-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark mb-1">
+                      {isRtl ? "تاريخ الفاتورة" : "Issue Date"}
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={formInvoiceIssueDate}
+                      onChange={(e) => setFormInvoiceIssueDate(e.target.value)}
+                      dir="ltr"
+                      className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs text-revix-dark focus:border-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark mb-1">
+                      {isRtl ? "تاريخ الاستحقاق" : "Due Date"}
+                    </label>
+                    <input
+                      type="date"
+                      value={formInvoiceDueDate}
+                      onChange={(e) => setFormInvoiceDueDate(e.target.value)}
+                      dir="ltr"
+                      className="h-9 w-full rounded-lg border border-revix-border bg-white px-3 font-mono text-xs text-revix-dark focus:border-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-revix-border bg-revix-surface/40 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-revix-dark">
+                      {isRtl ? "الربط المحاسبي (شجرة الحسابات)" : "Chart of Accounts Linkage"}
+                    </span>
+                    <span className="text-[10.5px] text-revix-secondary">
+                      {isRtl ? "جاهز للربط التلقائي مع القيود والبنوك" : "Ready for GL & Banking sync"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                        {isRtl ? "حساب الأصول / المشتريات" : "Asset / Expense Account"}
+                      </label>
+                      <RevixSelect
+                        size="sm"
+                        isRtl={isRtl}
+                        value={formInvExpenseAccount}
+                        onChange={(e) => setFormInvExpenseAccount(e.target.value)}
+                        buttonClassName="h-9 rounded-lg text-xs"
+                        options={EXPENSE_ASSET_ACCOUNTS.map((a) => ({
+                          value: a.code,
+                          label: isRtl ? a.ar : a.en,
+                        }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                        {isRtl ? "حساب الموردين (الذمم الدائنة)" : "Accounts Payable"}
+                      </label>
+                      <RevixSelect
+                        size="sm"
+                        isRtl={isRtl}
+                        value={formInvPayableAccount}
+                        onChange={(e) => setFormInvPayableAccount(e.target.value)}
+                        buttonClassName="h-9 rounded-lg text-xs"
+                        options={PAYABLE_ACCOUNTS.map((a) => ({
+                          value: a.code,
+                          label: isRtl ? a.ar : a.en,
+                        }))}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 rounded-xl border border-revix-border bg-white p-3.5 md:grid-cols-2">
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                        {isRtl ? "الخصم" : "Discount"}
+                      </label>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={formInvDiscountValue}
+                          onChange={(e) => setFormInvDiscountValue(e.target.value)}
+                          dir="ltr"
+                          className="h-9 flex-1 rounded-lg border border-revix-border px-3 font-mono text-xs focus:border-revix-primary focus:outline-hidden"
+                        />
+                        <select
+                          value={formInvDiscountType}
+                          onChange={(e) => setFormInvDiscountType(e.target.value as InvoiceDiscountType)}
+                          className="h-9 rounded-lg border border-revix-border bg-revix-surface/50 px-2.5 text-xs font-semibold text-revix-dark"
+                        >
+                          <option value="fixed">{po.currency}</option>
+                          <option value="percent">%</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                        {isRtl ? "ضريبة القيمة المضافة (VAT %)" : "Tax Rate (VAT %)"}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.01"
+                        value={formInvTaxRate}
+                        onChange={(e) => setFormInvTaxRate(e.target.value)}
+                        placeholder="0 / 14 / 15"
+                        dir="ltr"
+                        className="h-9 w-full rounded-lg border border-revix-border px-3 font-mono text-xs focus:border-revix-primary focus:outline-hidden"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                          {isRtl ? "تسوية (+/-)" : "Adjustment (+/-)"}
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={formInvAdjustmentAmount}
+                          onChange={(e) => setFormInvAdjustmentAmount(e.target.value)}
+                          dir="ltr"
+                          className="h-9 w-full rounded-lg border border-revix-border px-3 font-mono text-xs focus:border-revix-primary focus:outline-hidden"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                          {isRtl ? "وصف التسوية" : "Adjustment Label"}
+                        </label>
+                        <input
+                          type="text"
+                          value={formInvAdjustmentLabel}
+                          onChange={(e) => setFormInvAdjustmentLabel(e.target.value)}
+                          placeholder={isRtl ? "رسوم نقل/ترخيص" : "Freight / Fees"}
+                          className="h-9 w-full rounded-lg border border-revix-border px-3 text-xs focus:border-revix-primary focus:outline-hidden"
+                        />
+                      </div>
+                    </div>
+
+                    {adjAmt !== 0 && (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                          {isRtl ? "حساب التسوية" : "Adjustment Account"}
+                        </label>
+                        <RevixSelect
+                          size="sm"
+                          isRtl={isRtl}
+                          value={formInvAdjustmentAccount}
+                          onChange={(e) => setFormInvAdjustmentAccount(e.target.value)}
+                          buttonClassName="h-9 rounded-lg text-xs"
+                          options={ADJUSTMENT_ACCOUNTS.map((a) => ({
+                            value: a.code,
+                            label: isRtl ? a.ar : a.en,
+                          }))}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col justify-between rounded-xl border border-revix-border bg-revix-surface/50 p-3.5 space-y-2">
+                    <div className="space-y-1.5 text-xs">
+                      <div className="flex justify-between text-revix-secondary">
+                        <span>{isRtl ? "المجموع الفرعي:" : "Subtotal:"}</span>
+                        <span className="font-mono font-semibold text-revix-dark" dir="ltr">
+                          {sub.toLocaleString()} {po.currency}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-revix-secondary">
+                        <span>{isRtl ? "الخصم:" : "Discount:"}</span>
+                        <span className="font-mono text-rose-700" dir="ltr">
+                          -{discAmt.toLocaleString()} {po.currency}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-revix-secondary">
+                        <span>{isRtl ? `الضريبة (${tRate}%):` : `Tax (${tRate}%):`}</span>
+                        <span className="font-mono text-revix-dark" dir="ltr">
+                          +{tAmt.toLocaleString()} {po.currency}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-revix-secondary">
+                        <span>{formInvAdjustmentLabel.trim() || (isRtl ? "التسوية:" : "Adjustment:")}</span>
+                        <span className="font-mono text-revix-dark" dir="ltr">
+                          {adjAmt >= 0 ? "+" : ""}{adjAmt.toLocaleString()} {po.currency}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="border-t border-revix-border pt-2.5 flex items-center justify-between">
+                      <span className="text-sm font-bold text-revix-dark">
+                        {isRtl ? "الإجمالي النهائي:" : "Grand Total:"}
+                      </span>
+                      <span className="font-mono text-base font-extrabold text-emerald-700" dir="ltr">
+                        {finalTotal.toLocaleString()} {po.currency}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-revix-border bg-white p-3.5 space-y-3">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-revix-dark">
+                    <input
+                      type="checkbox"
+                      checked={formInvMarkPaid}
+                      onChange={(e) => setFormInvMarkPaid(e.target.checked)}
+                      className="h-4 w-4 rounded border-revix-border accent-revix-primary"
+                    />
+                    <span>
+                      {isRtl
+                        ? "تم سداد الفاتورة بالكامل الآن (تسجيل الدفعة فوراً)"
+                        : "I have already paid this invoice in full"}
+                    </span>
+                  </label>
+
+                  {formInvMarkPaid ? (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-1">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                          {isRtl ? "طريقة الدفع" : "Method"}
+                        </label>
+                        <RevixSelect
+                          size="sm"
+                          isRtl={isRtl}
+                          value={formInvPayMethod}
+                          onChange={(e) => setFormInvPayMethod(e.target.value)}
+                          buttonClassName="h-9 rounded-lg text-xs"
+                          options={[
+                            { value: "bank_transfer", label: isRtl ? "تحويل بنكي" : "Bank Transfer" },
+                            { value: "cash", label: isRtl ? "نقدي (كاش)" : "Cash" },
+                            { value: "check", label: isRtl ? "شيك" : "Cheque" },
+                            { value: "instapay", label: "InstaPay" },
+                          ]}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                          {isRtl ? "الحساب البنكي / الخزينة" : "Bank / Cash Account"}
+                        </label>
+                        <RevixSelect
+                          size="sm"
+                          isRtl={isRtl}
+                          value={formInvBankAccount}
+                          onChange={(e) => setFormInvBankAccount(e.target.value)}
+                          buttonClassName="h-9 rounded-lg text-xs"
+                          options={BANK_CASH_ACCOUNTS.map((a) => ({
+                            value: a.code,
+                            label: isRtl ? a.ar : a.en,
+                          }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                          {isRtl ? "رقم المرجع / الإيصال" : "Reference #"}
+                        </label>
+                        <input
+                          type="text"
+                          value={formInvPayRef}
+                          onChange={(e) => setFormInvPayRef(e.target.value)}
+                          dir="ltr"
+                          className="h-9 w-full rounded-lg border border-revix-border px-3 font-mono text-xs focus:border-revix-primary focus:outline-hidden"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <PaymentTermsSelector
+                      compact
+                      key={po.id}
+                      valueType={formPaymentTermsType}
+                      valueDays={formPaymentTermsDays}
+                      valueConfig={formPaymentTermsConfig}
+                      totalAmount={finalTotal}
+                      currency={po.currency}
+                      upfrontPaid={formUpfrontPaid}
+                      installmentsCount={formInstallmentsCount}
+                      isRtl={isRtl}
+                      onChange={(payload) => {
+                        setFormPaymentTermsType(payload.type);
+                        setFormPaymentTermsDays(payload.days);
+                        setFormPaymentTermsConfig(payload.config || null);
+                        if (typeof payload.upfrontPaid === "number") {
+                          setFormUpfrontPaid(payload.upfrontPaid);
+                        }
+                        if (typeof payload.installmentsCount === "number") {
+                          setFormInstallmentsCount(payload.installmentsCount);
+                        }
+                        if (payload.scheduleSummary) {
+                          setFormPaymentScheduleSummary(payload.scheduleSummary);
+                        }
+                      }}
+                    />
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                      {isRtl ? "ملاحظات الفاتورة" : "Notes"}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={formInvNotes}
+                      onChange={(e) => setFormInvNotes(e.target.value)}
+                      className="w-full rounded-lg border border-revix-border p-2.5 text-xs focus:border-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-revix-secondary mb-1">
+                      {isRtl ? "الشروط والأحكام" : "Terms & Conditions"}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={formInvTerms}
+                      onChange={(e) => setFormInvTerms(e.target.value)}
+                      className="w-full rounded-lg border border-revix-border p-2.5 text-xs focus:border-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-revix-border bg-revix-surface/30 px-3.5 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <RevixIcon name="file-text" size={15} className="text-revix-primary" />
+                    <span className="text-xs font-semibold text-revix-dark">
+                      {formInvAttachmentName
+                        ? formInvAttachmentName
+                        : isRtl
+                          ? "إرفاق صورة أو PDF لفاتورة المورد (اختياري)"
+                          : "Attach vendor invoice PDF/image (optional)"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {formInvAttachmentName && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormInvAttachmentName(null);
+                          setFormInvAttachmentDataUrl(null);
+                        }}
+                        className="cursor-pointer text-[11px] font-semibold text-red-600 hover:underline"
+                      >
+                        {isRtl ? "إزالة" : "Remove"}
+                      </button>
+                    )}
+                    <label className="cursor-pointer rounded-lg border border-revix-border bg-white px-3 py-1.5 text-xs font-semibold text-revix-dark hover:bg-revix-surface">
+                      <span>{isRtl ? "اختيار ملف" : "Choose File"}</span>
+                      <input
+                        type="file"
+                        accept=".pdf,image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          if (file.size > 5 * 1024 * 1024) {
+                            setConvertInvoiceError(
+                              isRtl ? "الحد الأقصى لحجم المرفق 5 ميجابايت." : "Max attachment size is 5MB.",
+                            );
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            setFormInvAttachmentName(file.name);
+                            setFormInvAttachmentDataUrl(String(reader.result || ""));
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsConvertInvoiceModalOpen(false)}
+                    className="cursor-pointer rounded-lg border border-revix-border bg-white px-4 py-2 text-xs font-semibold text-revix-secondary hover:bg-revix-surface"
+                  >
+                    {isRtl ? "إلغاء" : "Cancel"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isConvertingToInvoice}
+                    onClick={() => void submitConversion(true)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-revix-border bg-revix-surface px-4 py-2 text-xs font-bold text-revix-dark hover:bg-revix-border/50 disabled:opacity-50"
+                  >
+                    <span>{isRtl ? "حفظ كمسودة" : "Save as Draft"}</span>
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isConvertingToInvoice}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-revix-primary px-5 py-2 text-xs font-bold text-white hover:bg-revix-primary-hover disabled:opacity-50"
+                  >
+                    {isConvertingToInvoice && (
+                      <RevixIcon name="refresh-cw" className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    <span>{isRtl ? "إصدار وترحيل للمالية" : "Issue & Post to Finance"}</span>
+                  </button>
+                </div>
+              </form>
+            );
+          })()}
+        </StudioModal>
+
         {/* Electronic Signature Modal */}
         <SignaturePadModal
           isOpen={isSignModalOpen && !po.signedAt && !po.signatureDataUrl}
@@ -1304,8 +2249,14 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
             value: (p) => p.vendorName || "—",
           },
           {
+            key: "createdBy",
+            header: isRtl ? "أنشئ بواسطة" : "Created By",
+            minWidth: 18,
+            value: (p) => p.createdByUserName || "—",
+          },
+          {
             key: "units",
-            header: isRtl ? "السيارات (مستلم/مطلوب)" : "Vehicles (Rec/Ord)",
+            header: isRtl ? "الفارين (مستلم/مطلوب)" : "Variants (Rec/Ord)",
             minWidth: 18,
             isTextCode: true,
             value: (p) => {
@@ -1418,14 +2369,15 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
       ) : (
         <>
           <div className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-xl border border-revix-border bg-revix-white">
-              <DataTable fitAvailableHeight initialWidths={[150, 190, 140, 120, 160, 170, 180]} className="text-xs">
+              <DataTable fitAvailableHeight initialWidths={[140, 180, 150, 125, 115, 145, 160, 165]} className="text-xs">
                 <thead>
                   <tr className="border-b border-revix-border bg-revix-surface/70 text-revix-secondary font-semibold">
                     {[
                       isRtl ? "رقم الطلب" : "PO Number",
                       isRtl ? "المورد" : "Vendor",
+                      isRtl ? "أنشئ بواسطة" : "Created By",
                       isRtl ? "التاريخ" : "Order Date",
-                      isRtl ? "السيارات" : "Cars",
+                      isRtl ? "الفارين" : "Variants",
                       isRtl ? "الإجمالي" : "Total",
                       isRtl ? "الحالة" : "Status",
                       isRtl ? "إجراءات" : "Actions",
@@ -1433,7 +2385,7 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                       <th
                         key={label}
                         scope="col"
-                        className={`sticky top-0 z-10 select-none overflow-hidden whitespace-nowrap bg-revix-surface px-3 py-3 font-semibold ${index >= 5 ? "text-center" : isRtl ? "text-right" : "text-left"}`}
+                        className={`sticky top-0 z-10 select-none overflow-hidden whitespace-nowrap bg-revix-surface px-3 py-3 font-semibold ${index >= 6 ? "text-center" : isRtl ? "text-right" : "text-left"}`}
                       >
                         {label}
                       </th>
@@ -1444,7 +2396,7 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                 <tbody className="divide-y divide-revix-border/60">
                   {purchaseOrders.length === 0 ? (
                     <TableEmptyRow
-                      colSpan={7}
+                      colSpan={8}
                       title={isRtl ? "لا توجد أوامر شراء" : "No purchase orders"}
                     />
                   ) : purchaseOrders.map((po) => {
@@ -1463,10 +2415,11 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                       >
                         <td className="py-2.5 px-3 font-mono font-bold text-revix-dark whitespace-nowrap">{po.poNumber}</td>
                         <td className="py-2.5 px-3 font-semibold text-revix-dark">{po.vendorName || "Vendor"}</td>
+                        <td className="py-2.5 px-3 font-medium text-revix-dark whitespace-nowrap">{po.createdByUserName || "—"}</td>
                         <td className="py-2.5 px-3 font-mono text-revix-secondary whitespace-nowrap">{po.orderDate}</td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <span className="font-semibold text-revix-dark">{totalRcv}/{totalQty}</span>
-                          <span className="ms-1 text-revix-secondary">{isRtl ? "سيارة" : "cars"}</span>
+                          <span className="ms-1 text-revix-secondary">{isRtl ? "فارين" : "variants"}</span>
                         </td>
                         <td className="py-2.5 px-3 font-mono font-bold text-revix-dark whitespace-nowrap">
                           {Number(po.totalAmount).toLocaleString()} {po.currency}
@@ -1487,7 +2440,44 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                             >
                               <RevixIcon name="file-text" size={14} />
                             </button>
-                            {(po.status === "draft" || po.status === "pending_approval") && canApprovePo && (
+                            {!po.invoice && po.status !== "cancelled" && (
+              <button
+                type="button"
+                disabled={po.status === "draft" || po.status === "pending_approval"}
+                title={
+                  po.status === "draft" || po.status === "pending_approval"
+                    ? isRtl
+                      ? "يجب اعتماد طلب الشراء أولاً قبل تحويله إلى فاتورة"
+                      : "Approve PO first before converting to invoice"
+                    : undefined
+                }
+                onClick={() => {
+                  const matchedV = vendors.find((v) => v.id === po.vendorId);
+                  const days = matchedV?.paymentTermsDays ?? 30;
+                  const today = new Date().toISOString().slice(0, 10);
+                  const d = new Date();
+                  d.setDate(d.getDate() + days);
+                  setFormVendorInvoiceRef("");
+                  setFormInvoiceIssueDate(today);
+                  setFormInvoiceDueDate(d.toISOString().slice(0, 10));
+                  setFormUpfrontPaid(Number(po.upfrontPaid || 0));
+                  setFormInstallmentsCount(Number(po.installmentsCount || 1));
+                  if (matchedV) {
+                    const terms = formatVendorPaymentTerms(matchedV, isRtl);
+                    setFormPaymentTermsType(terms.type);
+                    setFormPaymentTermsDays(days);
+                    setFormPaymentTermsConfig(matchedV.paymentTermsConfig || null);
+                  }
+                  setConvertInvoiceError(null);
+                  setIsConvertInvoiceModalOpen(true);
+                }}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <RevixIcon name="wallet" size={14} />
+                <span>{isRtl ? "تحويل إلى فاتورة" : "Convert to Invoice"}</span>
+              </button>
+            )}
+            {(po.status === "draft" || po.status === "pending_approval") && canApprovePo && (
                               <button
                                 type="button"
                                 aria-label={isRtl ? "اعتماد أمر الشراء" : "Approve purchase order"}
@@ -1581,36 +2571,52 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
 
 
         return (
-          <form noValidate onSubmit={event => { if (createStep === 3) {
+          <form noValidate onSubmit={event => {
             setCheckedSteps([1, 2, 3]);
-            if (assignedChassisCount !== totalUnitsCount || !formVendorId || formNotes.split("\n").some(term => !term.trim())) { event.preventDefault(); return; }
+            const hasInvalidItem = formItems.some(item => !item.variantId || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 500 || !Number.isFinite(item.unitPrice) || item.unitPrice <= 0);
+            if (!formVendorId || formNotes.split("\n").some(term => !term.trim()) || hasInvalidItem || assignedChassisCount !== totalUnitsCount) {
+              event.preventDefault();
+              return;
+            }
             void handleCreateSubmit(event);
-          } else event.preventDefault(); }} className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col gap-3 overflow-hidden">
-            {/* Top Bar: Back + Title + Primary Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-revix-border pb-2">
+          }} className="flex h-full min-h-0 w-full flex-col gap-4 overflow-hidden">
+            {/* Top Bar: Back + Title + Cancel + Issue PO */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-revix-border bg-white px-5 py-3.5 shadow-xs">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={closeCreatePo}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-revix-border bg-revix-white px-3 py-2 text-xs font-semibold text-revix-dark hover:bg-revix-surface transition-colors"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-revix-border bg-white px-3 text-xs font-semibold text-revix-dark hover:bg-revix-surface transition-colors"
                 >
                   <RevixIcon name={isRtl ? "arrow-right" : "arrow-left"} size={14} />
                   <span>{isRtl ? "رجوع" : "Back"}</span>
                 </button>
-                <h2 className="text-lg font-bold tracking-tight text-revix-dark">
-                  {isRtl ? "إنشاء أمر شراء جديد" : "New Purchase Order"}
-                </h2>
+                <div>
+                  <h2 className="text-base font-bold tracking-tight text-revix-dark sm:text-lg leading-tight">
+                    {isRtl ? "إنشاء أمر شراء جديد" : "New Purchase Order"}
+                  </h2>
+                  <p className="text-[11px] text-revix-muted">
+                    {isRtl ? "بيانات المورد والشروط والفارين وأرقام الشاصي" : "Vendor details, variants, and chassis assignment"}
+                  </p>
+                </div>
               </div>
 
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={closeCreatePo}
-                  className="rounded-lg border border-revix-border bg-revix-white px-4 py-2 text-xs font-semibold text-revix-secondary hover:bg-revix-surface transition-colors"
+                  className="h-9 cursor-pointer rounded-lg border border-revix-border bg-white px-4 text-xs font-semibold text-revix-secondary hover:bg-revix-surface transition-colors"
                 >
                   {isRtl ? "إلغاء" : "Cancel"}
                 </button>
-
+                <button
+                  type="submit"
+                  disabled={isCreating}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-revix-primary px-5 text-xs font-bold text-white shadow-xs hover:bg-revix-primary-hover disabled:opacity-50"
+                >
+                  {isCreating && <RevixIcon name="refresh-cw" size={13} className="animate-spin" />}
+                  <span>{isCreating ? (isRtl ? "جارٍ الحفظ…" : "Saving…") : (isRtl ? "إصدار أمر الشراء" : "Issue purchase order")}</span>
+                </button>
               </div>
             </div>
 
@@ -1628,155 +2634,254 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
               </div>
             )}
 
-            <nav aria-label={isRtl ? "خطوات إنشاء الطلب" : "Create order steps"} className="flex gap-2 border-b border-revix-border">
-              {(isRtl ? ["المورد والدفع", "السيارات", "أرقام الشاصي"] : ["Vendor & payment", "Vehicles", "Chassis numbers"]).map((label, index) => (
-                <button key={label} type="button" disabled={index + 1 > createStep} onClick={() => setCreateStep(index + 1)}
-                  className={`cursor-pointer border-b-2 px-3 py-2 text-sm disabled:cursor-default ${createStep === index + 1 ? "border-revix-primary font-semibold text-revix-primary" : "border-transparent text-revix-secondary"}`}>
-                  {label}
-                </button>
-              ))}
-            </nav>
-            {/* Main Full-Width Step Content */}
-            <div className="flex min-h-0 flex-initial flex-col">
-                {/* SECTION 2: Order Details & Vehicles */}
-                <div className={createStep === 2 ? "flex min-h-0 flex-col gap-3" : "hidden"}>
-                    <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-revix-border bg-revix-white shadow-xs">
-                      <div className="flex items-center justify-between border-b border-revix-border/70 px-4 py-2">
-                        <h3 className="text-sm font-bold text-revix-dark">
-                          {isRtl ? "السيارات المطلوبة" : "Vehicles"}
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={handleAddLineItem}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-revix-primary/10 px-3 py-1.5 text-xs font-semibold text-revix-primary hover:bg-revix-primary/20 transition-colors"
-                        >
-                          <RevixIcon name="plus" size={13} />
-                          <span>{isRtl ? "إضافة سيارة" : "Add Row"}</span>
-                        </button>
+            {/* Single-Page Content: Vendor & Terms -> Variants -> Chassis Numbers */}
+            <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+              <div className="space-y-4 pb-6">
+                {/* SECTION 1: Vendor & Terms */}
+                <div className="grid items-stretch gap-4 lg:grid-cols-2">
+                  <div className="flex flex-col gap-3 rounded-xl border border-revix-border bg-white p-5 shadow-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-[11px] font-bold uppercase tracking-wide text-revix-secondary">
+                        {isRtl ? "المورد *" : "Vendor *"}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={openQuickAddVendorModal}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-revix-primary/10 px-2.5 py-1 text-[11px] font-semibold text-revix-primary transition-colors hover:bg-revix-primary/20"
+                      >
+                        <RevixIcon name="plus" size={12} />
+                        <span>{isRtl ? "إضافة مورد جديد" : "Add New Vendor"}</span>
+                      </button>
+                    </div>
+                    <div>
+                      <RevixSelect
+                        size="sm"
+                        isRtl={isRtl}
+                        value={formVendorId}
+                        onChange={(e) => {
+                          const vId = e.target.value;
+                          setFormVendorId(vId);
+                          const selectedV = vendors.find((v) => v.id === vId);
+                          if (selectedV) {
+                            const terms = formatVendorPaymentTerms(selectedV, isRtl);
+                            setFormPaymentTermsType(terms.type);
+                            setFormPaymentTermsDays(selectedV.paymentTermsDays ?? 30);
+                            setFormPaymentTermsConfig(selectedV.paymentTermsConfig || null);
+                          }
+                        }}
+                        placeholder={isRtl ? "اختر المورد..." : "Select vendor..."}
+                        buttonClassName="h-9 rounded-lg text-xs"
+                        options={vendors.map((v) => ({
+                          value: v.id,
+                          label: `${v.name} (${v.city})`,
+                        }))}
+                      />
+                      {fieldError(!formVendorId, 1)}
+                    </div>
+                    {selectedVendorObj && (
+                      <div className="rounded-lg border border-revix-border/80 bg-revix-surface/50 px-3.5 py-2.5 text-xs space-y-1">
+                        <div className="font-bold text-revix-dark">{selectedVendorObj.name}</div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-revix-secondary">
+                          <span>{isRtl ? "مسؤول التواصل:" : "Contact:"} {selectedVendorObj.contactPerson}</span>
+                          <span className="font-mono" dir="ltr">{selectedVendorObj.phone}</span>
+                          <span>{selectedVendorObj.city}, {selectedVendorObj.countryCode}</span>
+                        </div>
                       </div>
+                    )}
+                  </div>
 
-                      <div className="flex min-h-0 flex-col">
-                        <DataTable fitAvailableHeight className="w-full text-start text-xs">
-                          <thead>
-                            <tr className="border-b border-revix-border/70 bg-revix-surface/40 text-[10px] font-bold uppercase tracking-wide text-revix-muted">
-                              <th className="px-4 py-2.5 text-start w-[34%]">{isRtl ? "الفريان" : "Variant"}</th>
-                              <th className="px-3 py-2.5 text-start w-[12%]">{isRtl ? "الكمية" : "Qty"}</th>
-                              <th className="px-3 py-2.5 text-start w-[20%]">{isRtl ? "السعر" : "Unit Price"}</th>
-                              <th className="px-3 py-2.5 text-start w-[20%]">{isRtl ? "اللون" : "Color"}</th>
-                              <th className="px-3 py-2.5 w-10" />
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-revix-border/60">
-                            {formItems.map((item, idx) => (
-                              <tr key={idx}>
-                                <td className="px-4 py-2.5">
-                                  <RevixSelect
-                                    size="sm"
-                                    isRtl={isRtl}
-                                    value={item.variantId}
-                                    onChange={(e) => handleItemChange(idx, "variantId", e.target.value)}
-                                    placeholder={isRtl ? "اختر الفريان..." : "Select variant..."}
-                                    buttonClassName="h-9 rounded-lg text-xs"
-                                    options={variants.map((v) => ({
-                                      value: v.id,
-                                      label: [v.make, v.model, v.trim].filter(Boolean).join(" "),
-                                    }))}
-                                  />
-                                  {fieldError(!item.variantId, 2)}
-                                </td>
-                                <td className="px-3 py-2.5">
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={500}
-                                    value={item.quantity}
-                                    onChange={(e) => handleItemChange(idx, "quantity", Number(e.target.value))}
-                                    className="h-9 w-full rounded-lg border border-revix-border bg-revix-white px-2.5 text-xs font-mono font-semibold text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
-                                  />
-                                  {fieldError(!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 500, 2)}
-                                </td>
-                                <td className="px-3 py-2.5">
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={item.unitPrice}
-                                    onChange={(e) => handleItemChange(idx, "unitPrice", Number(e.target.value))}
-                                    className="h-9 w-full rounded-lg border border-revix-border bg-revix-white px-2.5 text-xs font-mono font-semibold text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
-                                  />
-                                  {fieldError(!Number.isFinite(item.unitPrice) || item.unitPrice <= 0, 2)}
-                                </td>
-                                <td className="px-3 py-2.5">
-                                  <RevixSelect
-                                    size="sm"
-                                    isRtl={isRtl}
-                                    value={item.color ?? ""}
-                                    onChange={(e) => handleItemChange(idx, "color", e.target.value)}
-                                    placeholder={isRtl ? "اللون..." : "Color..."}
-                                    buttonClassName="h-9 rounded-lg text-xs"
-                                    options={[
-                                      { value: "White", label: isRtl ? "أبيض" : "White" },
-                                      { value: "Black", label: isRtl ? "أسود" : "Black" },
-                                      { value: "Silver", label: isRtl ? "فضي" : "Silver" },
-                                      { value: "Gray", label: isRtl ? "رمادي" : "Gray" },
-                                      { value: "Blue", label: isRtl ? "أزرق" : "Blue" },
-                                      { value: "Red", label: isRtl ? "أحمر" : "Red" },
-                                      { value: "Green", label: isRtl ? "أخضر" : "Green" },
-                                      { value: "Gold", label: isRtl ? "ذهبي" : "Gold" },
-                                      { value: "Brown", label: isRtl ? "بني" : "Brown" },
-                                      { value: "Beige", label: isRtl ? "بيج" : "Beige" },
-                                    ]}
-                                  />
-                                </td>
-                                <td className="px-3 py-2.5 text-end">
-                                  <button
-                                    type="button"
-                                    disabled={formItems.length <= 1}
-                                    onClick={() => handleRemoveLineItem(idx)}
-                                    className="rounded-lg p-1.5 text-revix-muted hover:bg-revix-alert-soft hover:text-revix-alert disabled:opacity-30 transition-colors"
-                                  >
-                                    <RevixIcon name="trash-2" className="h-3.5 w-3.5" />
-                                  </button>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </DataTable>
-                      </div>
-
-                      <div className="flex shrink-0 items-center justify-between border-t border-revix-border/70 bg-revix-surface/30 px-5 py-3 text-xs font-bold text-revix-dark">
-                        <span>
-                          {isRtl
-                            ? `إجمالي السيارات: ${totalUnitsCount}`
-                            : `Vehicles: ${totalUnitsCount}`}
-                        </span>
-                        <span className="font-mono text-sm text-revix-primary tabular-nums">
-                          {formCalculatedTotal.toLocaleString()} {currencyCode}
-                        </span>
-                      </div>
+                  <div className="flex flex-col gap-3 rounded-xl border border-revix-border bg-white p-5 shadow-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-[11px] font-bold uppercase tracking-wide text-revix-secondary">
+                        {isRtl ? "شروط المورد *" : "Vendor terms *"}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setFormNotes(value => value + "\n")}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-revix-primary/10 px-2.5 py-1 text-[11px] font-semibold text-revix-primary transition-colors hover:bg-revix-primary/20"
+                      >
+                        <RevixIcon name="plus" size={12} />
+                        <span>{isRtl ? "إضافة شرط" : "Add term"}</span>
+                      </button>
+                    </div>
+                    <div className="max-h-44 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
+                      {formNotes.split("\n").map((term, index, terms) => (
+                        <div key={index} className="flex items-start gap-2">
+                          <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-md bg-revix-surface text-xs font-semibold tabular-nums text-revix-secondary">
+                            {index + 1}.
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <textarea
+                              rows={1}
+                              value={term}
+                              aria-label={isRtl ? `الشرط ${index + 1}` : `Term ${index + 1}`}
+                              placeholder={isRtl ? "اكتب الشرط" : "Enter term"}
+                              onChange={event => {
+                                const next = [...terms];
+                                next[index] = event.target.value.replace(/\r?\n/g, " ");
+                                setFormNotes(next.join("\n"));
+                              }}
+                              className={`min-h-9 w-full resize-none overflow-hidden rounded-lg border px-3 py-2 text-xs leading-5 focus:outline-none focus:ring-1 ${checkedSteps.includes(1) && !term.trim() ? "border-red-400 focus:ring-red-400" : "border-revix-border focus:border-revix-primary focus:ring-revix-primary"}`}
+                              onInput={event => { event.currentTarget.style.height = "auto"; event.currentTarget.style.height = event.currentTarget.scrollHeight + "px"; }}
+                            />
+                            {fieldError(!term.trim(), 1)}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={terms.length === 1}
+                            aria-label={isRtl ? `حذف الشرط ${index + 1}` : `Remove term ${index + 1}`}
+                            onClick={() => setFormNotes(terms.filter((_, row) => row !== index).join("\n"))}
+                            className="mt-0.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-revix-secondary hover:bg-red-50 hover:text-red-600 disabled:cursor-default disabled:opacity-25"
+                          >
+                            <RevixIcon name="trash-2" size={14} />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   </div>
+                </div>
+
+                {/* SECTION 2: Order Details & Variants */}
+                <div className="rounded-xl border border-revix-border bg-revix-white shadow-xs">
+                  <div className="flex items-center justify-between border-b border-revix-border/70 px-5 py-3">
+                    <h3 className="text-sm font-bold text-revix-dark">
+                      {isRtl ? "الفارين المطلوبة" : "Variants"}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={handleAddLineItem}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-revix-primary/10 px-3 py-1.5 text-xs font-semibold text-revix-primary hover:bg-revix-primary/20 transition-colors"
+                    >
+                      <RevixIcon name="plus" size={13} />
+                      <span>{isRtl ? "إضافة فارين" : "Add Variant"}</span>
+                    </button>
+                  </div>
+
+                  <div>
+                    <DataTable className="w-full text-start text-xs">
+                      <thead>
+                        <tr className="border-b border-revix-border/70 bg-revix-surface/40 text-[10px] font-bold uppercase tracking-wide text-revix-muted">
+                          <th className="px-4 py-2.5 text-start w-[36%]">{isRtl ? "الفارين" : "Variant"}</th>
+                          <th className="px-3 py-2.5 text-start w-[12%]">{isRtl ? "الكمية" : "Qty"}</th>
+                          <th className="px-3 py-2.5 text-start w-[20%]">{isRtl ? "السعر" : "Unit Price"}</th>
+                          <th className="px-3 py-2.5 text-start w-[22%]">{isRtl ? "اللون" : "Color"}</th>
+                          <th className="px-3 py-2.5 w-12" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-revix-border/60">
+                        {formItems.map((item, idx) => (
+                          <tr key={idx}>
+                            <td className="px-4 py-2.5 align-top">
+                              <RevixSelect
+                                size="sm"
+                                isRtl={isRtl}
+                                value={item.variantId}
+                                onChange={(e) => handleItemChange(idx, "variantId", e.target.value)}
+                                placeholder={isRtl ? "اختر الفارين..." : "Select variant..."}
+                                buttonClassName="h-9 rounded-lg text-xs"
+                                options={variants.map((v) => ({
+                                  value: v.id,
+                                  label: [v.make, v.model, v.trim].filter(Boolean).join(" "),
+                                }))}
+                              />
+                              {fieldError(!item.variantId, 2)}
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                              <input
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={item.quantity}
+                                onChange={(e) => handleItemChange(idx, "quantity", Number(e.target.value))}
+                                className="h-9 w-full rounded-lg border border-revix-border bg-revix-white px-2.5 text-xs font-mono font-semibold text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                              />
+                              {fieldError(!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 500, 2)}
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                              <input
+                                type="number"
+                                min={0}
+                                value={item.unitPrice}
+                                onChange={(e) => handleItemChange(idx, "unitPrice", Number(e.target.value))}
+                                className="h-9 w-full rounded-lg border border-revix-border bg-revix-white px-2.5 text-xs font-mono font-semibold text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                              />
+                              {fieldError(!Number.isFinite(item.unitPrice) || item.unitPrice <= 0, 2)}
+                            </td>
+                            <td className="px-3 py-2.5 align-top">
+                              <RevixSelect
+                                size="sm"
+                                isRtl={isRtl}
+                                value={item.color ?? ""}
+                                onChange={(e) => handleItemChange(idx, "color", e.target.value)}
+                                placeholder={isRtl ? "اللون..." : "Color..."}
+                                buttonClassName="h-9 rounded-lg text-xs"
+                                options={[
+                                  { value: "White", label: isRtl ? "أبيض" : "White" },
+                                  { value: "Black", label: isRtl ? "أسود" : "Black" },
+                                  { value: "Silver", label: isRtl ? "فضي" : "Silver" },
+                                  { value: "Gray", label: isRtl ? "رمادي" : "Gray" },
+                                  { value: "Blue", label: isRtl ? "أزرق" : "Blue" },
+                                  { value: "Red", label: isRtl ? "أحمر" : "Red" },
+                                  { value: "Green", label: isRtl ? "أخضر" : "Green" },
+                                  { value: "Gold", label: isRtl ? "ذهبي" : "Gold" },
+                                  { value: "Brown", label: isRtl ? "بني" : "Brown" },
+                                  { value: "Beige", label: isRtl ? "بيج" : "Beige" },
+                                ]}
+                              />
+                            </td>
+                            <td className="px-3 py-2.5 text-end align-top">
+                              <button
+                                type="button"
+                                disabled={formItems.length <= 1}
+                                onClick={() => handleRemoveLineItem(idx)}
+                                className="mt-0.5 rounded-lg p-1.5 text-revix-muted hover:bg-revix-alert-soft hover:text-revix-alert disabled:opacity-30 transition-colors"
+                              >
+                                <RevixIcon name="trash-2" className="h-3.5 w-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </DataTable>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-b-xl border-t border-revix-border/70 bg-revix-surface/30 px-5 py-3 text-xs font-bold text-revix-dark">
+                    <span>
+                      {isRtl
+                        ? `إجمالي الوحدات: ${totalUnitsCount}`
+                        : `Total Units: ${totalUnitsCount}`}
+                    </span>
+                    <span className="font-mono text-sm text-revix-primary tabular-nums">
+                      {formCalculatedTotal.toLocaleString()} {currencyCode}
+                    </span>
+                  </div>
+                </div>
 
                 {/* SECTION 3: Chassis Numbers */}
                 {expandedVehicleUnits.length > 0 && (
-                  <div className={createStep === 3 ? "flex min-h-0 flex-col" : "hidden"}>
-                  <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-revix-border bg-revix-white shadow-xs">
-                    <div className="flex items-center justify-between border-b border-revix-border/70 px-4 py-2">
-                      <div>
-                        <h3 className="text-sm font-bold text-revix-dark">
-                          {isRtl ? "أرقام الشاصي للسيارات *" : "Assign Chassis Numbers *"}
-                        </h3>
-                      </div>
-                      <span className="rounded-full bg-revix-primary/10 px-3 py-1 text-xs font-mono font-bold text-revix-primary">
+                  <div className="rounded-xl border border-revix-border bg-revix-white shadow-xs">
+                    <div className="flex items-center justify-between border-b border-revix-border/70 px-5 py-3">
+                      <h3 className="text-sm font-bold text-revix-dark">
+                        {isRtl ? "معرّف الأصل (Asset ID) وأرقام الشاصي للفارين *" : "Assigned Asset IDs & Chassis Numbers *"}
+                      </h3>
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-mono font-bold ${
+                          assignedChassisCount === totalUnitsCount
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-revix-primary/10 text-revix-primary"
+                        }`}
+                      >
                         {assignedChassisCount} / {totalUnitsCount}
                       </span>
                     </div>
 
-                    <div className="flex min-h-0 flex-col">
-                      <DataTable fitAvailableHeight className="w-full text-start text-xs">
+                    <div>
+                      <DataTable className="w-full text-start text-xs">
                         <thead>
                           <tr className="border-b border-revix-border/70 bg-revix-surface/40 text-[10px] font-bold uppercase tracking-wide text-revix-muted">
                             <th className="px-4 py-2.5 text-start w-12">#</th>
-                            <th className="px-3 py-2.5 text-start">{isRtl ? "الفريان" : "Variant"}</th>
+                            <th className="px-3 py-2.5 text-start w-28">{isRtl ? "رقم الأصل (Asset ID)" : "Asset ID"}</th>
+                            <th className="px-3 py-2.5 text-start">{isRtl ? "الفارين" : "Variant"}</th>
                             <th className="px-3 py-2.5 text-start w-28">{isRtl ? "اللون" : "Color"}</th>
                             <th className="px-3 py-2.5 text-start w-28">{isRtl ? "السعر" : "Price"}</th>
                             <th className="px-4 py-2.5 text-start w-96">
@@ -1789,6 +2894,11 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                             <tr key={unit.key}>
                               <td className="px-4 py-2.5 font-mono font-semibold text-revix-secondary">
                                 {i + 1}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span className="inline-flex rounded-md border border-revix-primary/25 bg-revix-primary/10 px-2 py-0.5 font-mono text-xs font-bold text-revix-primary" dir="ltr">
+                                  {unit.previewAssetCode}
+                                </span>
                               </td>
                               <td className="px-3 py-2.5 font-semibold text-revix-dark">
                                 {unit.variantLabel}
@@ -1810,7 +2920,7 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                                     }))
                                   }
                                   placeholder="e.g. 1HGCR2F83HA001234"
-                                  className="h-10 w-full rounded-lg border border-revix-border bg-revix-white px-3.5 text-sm font-mono uppercase text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                                  className="h-9 w-full rounded-lg border border-revix-border bg-revix-white px-3 text-xs font-mono uppercase text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
                                 />
                                 {fieldError(!chassisByUnitKey[unit.key]?.trim(), 3)}
                               </td>
@@ -1820,132 +2930,9 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                       </DataTable>
                     </div>
                   </div>
-                  </div>
-                )}
-
-                {/* SECTION 1: Vendor, Payment & Terms */}
-                <div className={createStep === 1 ? "min-h-0 overflow-y-auto" : "hidden"}>
-                <div className="min-h-0">
-                    <div className="grid items-start gap-5 lg:grid-cols-2">
-                        <div className="space-y-4 rounded-lg border border-revix-border p-4">
-                        <div>
-                          <label className="block text-[11px] font-semibold uppercase tracking-wide text-revix-secondary mb-1.5">
-                            {isRtl ? "المورد *" : "Vendor *"}
-                          </label>
-                          <RevixSelect
-                            size="sm"
-                            isRtl={isRtl}
-                            value={formVendorId}
-                            onChange={(e) => {
-                              const vId = e.target.value;
-                              setFormVendorId(vId);
-                              const selectedV = vendors.find((v) => v.id === vId);
-                              if (selectedV) {
-                                const terms = formatVendorPaymentTerms(selectedV, isRtl);
-                                setFormPaymentTermsType(terms.type);
-                                setFormPaymentTermsDays(selectedV.paymentTermsDays ?? 30);
-                                setFormPaymentTermsConfig(selectedV.paymentTermsConfig || null);
-                              }
-                            }}
-                            placeholder={isRtl ? "اختر المورد..." : "Select vendor..."}
-                            buttonClassName="h-9 rounded-lg text-xs"
-                            options={vendors.map((v) => ({
-                              value: v.id,
-                              label: `${v.name} (${v.city})`,
-                            }))}
-                          />
-                          {fieldError(!formVendorId, 1)}
-                        </div>
-                      <PaymentTermsSelector
-                        compact
-                        key={formVendorId}
-                        valueType={formPaymentTermsType}
-                        valueDays={formPaymentTermsDays}
-                        valueConfig={formPaymentTermsConfig}
-                        totalAmount={formCalculatedTotal}
-                        currency={currencyCode}
-                        upfrontPaid={formUpfrontPaid}
-                        installmentsCount={formInstallmentsCount}
-                        isRtl={isRtl}
-                        onChange={(payload) => {
-                          setFormPaymentTermsType(payload.type);
-                          setFormPaymentTermsDays(payload.days);
-                          setFormPaymentTermsConfig(payload.config || null);
-                          if (typeof payload.upfrontPaid === "number") {
-                            setFormUpfrontPaid(payload.upfrontPaid);
-                          }
-                          if (typeof payload.installmentsCount === "number") {
-                            setFormInstallmentsCount(payload.installmentsCount);
-                          }
-                          if (payload.scheduleSummary) {
-                            setFormPaymentScheduleSummary(payload.scheduleSummary);
-                          }
-                        }}
-                      />
-
-                      </div>
-                      <div className="rounded-lg border border-revix-border p-4">
-                        <label className="block text-[11px] font-bold uppercase tracking-wide text-revix-secondary mb-1.5">
-                          {isRtl ? "شروط المورد *" : "Vendor terms *"}
-                        </label>
-                        <div className="max-h-64 space-y-2 overflow-y-auto overscroll-contain">
-                          {formNotes.split("\n").map((term, index, terms) => (
-                            <div key={index} className="flex items-start gap-2">
-                              <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-md bg-revix-surface text-xs font-medium tabular-nums text-revix-secondary">{index + 1}.</span>
-                              <div className="min-w-0 flex-1">
-                                <textarea rows={1} value={term}
-                                  aria-label={isRtl ? `الشرط ${index + 1}` : `Term ${index + 1}`}
-                                  placeholder={isRtl ? "اكتب الشرط" : "Enter term"}
-                                  onChange={event => {
-                                    const next = [...terms];
-                                    next[index] = event.target.value.replace(/\r?\n/g, " ");
-                                    setFormNotes(next.join("\n"));
-                                  }}
-                                  className={`min-h-9 w-full resize-none overflow-hidden rounded-md border px-3 py-2 text-sm leading-5 focus:outline-none focus:ring-1 ${checkedSteps.includes(3) && !term.trim() ? "border-red-400 focus:ring-red-400" : "border-revix-border focus:border-revix-primary focus:ring-revix-primary"}`}
-                                  onInput={event => { event.currentTarget.style.height = "auto"; event.currentTarget.style.height = event.currentTarget.scrollHeight + "px"; }} />
-                                {fieldError(!term.trim(), 1)}
-                              </div>
-                              <button type="button" disabled={terms.length === 1}
-                                aria-label={isRtl ? `حذف الشرط ${index + 1}` : `Remove term ${index + 1}`}
-                                onClick={() => setFormNotes(terms.filter((_, row) => row !== index).join("\n"))}
-                                className="mt-0.5 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-revix-secondary hover:bg-red-50 hover:text-red-600 disabled:cursor-default disabled:opacity-25">
-                                <RevixIcon name="trash-2" size={14} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                        <button type="button" onClick={() => setFormNotes(value => value + "\n")}
-                          className="mt-3 inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-1 text-xs font-semibold text-revix-primary hover:bg-revix-surface">
-                          <RevixIcon name="plus" size={14} />{isRtl ? "إضافة شرط" : "Add term"}
-                        </button>
-
-                      </div>
-                    </div>
-
-                  </div>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center justify-between border-t border-revix-border pt-3">
-                <button type="button" disabled={createStep === 1} onClick={() => { setCreateError(null); setCreateStep(step => step - 1); }}
-                  className="cursor-pointer rounded-md border border-revix-border px-4 py-2 text-sm disabled:opacity-30">
-                  {isRtl ? "السابق" : "Previous"}
-                </button>
-                {createStep < 3 ? (
-                  <button type="button" onClick={() => {
-                    setCheckedSteps(steps => [...new Set([...steps, createStep])]);
-                    if (createStep === 1 && (!formVendorId || formNotes.split("\n").some(term => !term.trim()))) return;
-                    if (createStep === 2 && formItems.some(item => !item.variantId || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 500 || !Number.isFinite(item.unitPrice) || item.unitPrice <= 0)) return;
-                    setCreateError(null);
-                    setCreateStep(step => step + 1);
-                  }} className="cursor-pointer rounded-md bg-revix-primary px-5 py-2 text-sm font-semibold text-white">
-                    {isRtl ? "التالي" : "Continue"}
-                  </button>
-                ) : (
-                  <button type="submit" disabled={isCreating} className="cursor-pointer rounded-md bg-revix-primary px-5 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                    {isCreating ? (isRtl ? "جارٍ الحفظ…" : "Saving…") : (isRtl ? "إصدار أمر الشراء" : "Issue purchase order")}
-                  </button>
                 )}
               </div>
+            </div>
           </form>
         );
       })()}
@@ -2241,6 +3228,202 @@ export function PurchaseOrdersPanel({ isRtl, branches, activeBranch }: PurchaseO
                 {isRtl ? "حفظ أرقام الشاصي" : "Save Chassis Numbers"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add New Vendor Modal inside Purchase Order */}
+      {isAddVendorModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+          dir={isRtl ? "rtl" : "ltr"}
+        >
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-revix-border bg-white shadow-dialog animate-in zoom-in-95 duration-150">
+            <div className="flex shrink-0 items-center justify-between border-b border-revix-border px-6 py-4">
+              <div>
+                <h2 className="text-base font-bold text-revix-dark">
+                  {isRtl ? "إضافة مورد جديد" : "Add New Vendor"}
+                </h2>
+                <p className="mt-0.5 text-xs text-revix-secondary">
+                  {isRtl
+                    ? "سيتم حفظ المورد واختياره تلقائياً في طلب الشراء الحالي."
+                    : "The new vendor will be saved and automatically selected for this purchase order."}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={isRtl ? "إغلاق" : "Close"}
+                onClick={() => setIsAddVendorModalOpen(false)}
+                className="cursor-pointer rounded-lg p-1.5 text-revix-secondary hover:bg-revix-surface hover:text-revix-dark transition-colors"
+              >
+                <RevixIcon name="close" className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickCreateVendor} className="flex flex-1 flex-col overflow-hidden">
+              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+                {newVendorError && (
+                  <div role="alert" className="rounded-lg bg-revix-alert-soft p-3 text-xs text-revix-alert">
+                    {newVendorError}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark">
+                      {isRtl ? "اسم المورد / الشركة *" : "Vendor / Supplier Name *"}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newVendorName}
+                      onChange={(e) => setNewVendorName(e.target.value)}
+                      placeholder={isRtl ? "مثال: الفطيم، الجزيرة..." : "e.g. Al-Futtaim, Al-Jazirah..."}
+                      className="mt-1 h-9 w-full rounded-lg border border-revix-border bg-revix-white px-3 text-xs text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark">
+                      {isRtl ? "الاسم القانوني" : "Legal Entity Name"}
+                    </label>
+                    <input
+                      type="text"
+                      value={newVendorLegalName}
+                      onChange={(e) => setNewVendorLegalName(e.target.value)}
+                      placeholder={isRtl ? "اختياري..." : "Optional..."}
+                      className="mt-1 h-9 w-full rounded-lg border border-revix-border bg-revix-white px-3 text-xs text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark mb-1">
+                      {isRtl ? "تصنيف المورد" : "Vendor Category"}
+                    </label>
+                    <RevixSelect
+                      size="sm"
+                      isRtl={isRtl}
+                      value={newVendorCategory}
+                      onChange={(e) => setNewVendorCategory(e.target.value as VendorCategory)}
+                      buttonClassName="h-9 rounded-lg text-xs"
+                      options={[
+                        { value: "dealership", label: isRtl ? "وكيل / معرض سيارات" : "Dealership" },
+                        { value: "leasing", label: isRtl ? "تمويل وتأجير" : "Leasing" },
+                        { value: "maintenance_parts", label: isRtl ? "صيانة وقطع غيار" : "Maintenance & Parts" },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark">
+                      {isRtl ? "مسؤول التواصل *" : "Contact Person *"}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newVendorContact}
+                      onChange={(e) => setNewVendorContact(e.target.value)}
+                      placeholder={isRtl ? "الاسم الكامل..." : "Full name..."}
+                      className="mt-1 h-9 w-full rounded-lg border border-revix-border bg-revix-white px-3 text-xs text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark">
+                      {isRtl ? "رقم الهاتف *" : "Phone Number *"}
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={newVendorPhone}
+                      onChange={(e) => setNewVendorPhone(e.target.value)}
+                      placeholder="+201..."
+                      dir="ltr"
+                      className="mt-1 h-9 w-full rounded-lg border border-revix-border bg-revix-white px-3 text-xs font-mono text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-revix-dark">
+                    {isRtl ? "البريد الإلكتروني" : "Email Address"}
+                  </label>
+                  <input
+                    type="email"
+                    value={newVendorEmail}
+                    onChange={(e) => setNewVendorEmail(e.target.value)}
+                    placeholder="sales@vendor.com"
+                    dir="ltr"
+                    className="mt-1 h-9 w-full rounded-lg border border-revix-border bg-revix-white px-3 text-xs font-mono text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <CountrySelectField
+                    isRtl={isRtl}
+                    label={`${isRtl ? "الدولة" : "Country"} *`}
+                    countryCode={newVendorCountry}
+                    showCurrencyInOption={false}
+                    onChange={(nextCountry) => {
+                      setNewVendorCountry(nextCountry);
+                      const cities = getCitiesForCountry(nextCountry);
+                      setNewVendorCity(cities[0]?.value || "");
+                    }}
+                  />
+                  <CitySelectField
+                    isRtl={isRtl}
+                    label={`${isRtl ? "المدينة" : "City"} *`}
+                    countryCode={newVendorCountry}
+                    city={newVendorCity}
+                    onChange={setNewVendorCity}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark">
+                      {isRtl ? "السجل التجاري (CR)" : "Commercial Reg (CR)"}
+                    </label>
+                    <input
+                      type="text"
+                      value={newVendorCr}
+                      onChange={(e) => setNewVendorCr(e.target.value)}
+                      className="mt-1 h-9 w-full rounded-lg border border-revix-border bg-revix-white px-3 text-xs text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-revix-dark">
+                      {isRtl ? "الرقم الضريبي (Tax ID)" : "Tax ID / VAT"}
+                    </label>
+                    <input
+                      type="text"
+                      value={newVendorTax}
+                      onChange={(e) => setNewVendorTax(e.target.value)}
+                      className="mt-1 h-9 w-full rounded-lg border border-revix-border bg-revix-white px-3 text-xs text-revix-dark focus:border-revix-primary focus:ring-1 focus:ring-revix-primary focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-revix-border bg-revix-surface/40 px-6 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => setIsAddVendorModalOpen(false)}
+                  className="cursor-pointer rounded-lg border border-revix-border bg-revix-white px-4 py-2 text-xs font-semibold text-revix-secondary hover:bg-revix-surface hover:text-revix-dark transition-all"
+                >
+                  {isRtl ? "إلغاء" : "Cancel"}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingVendor}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-revix-primary px-5 py-2 text-xs font-semibold text-revix-white shadow-xs hover:bg-revix-primary-hover disabled:opacity-50 transition-all"
+                >
+                  {isCreatingVendor && (
+                    <RevixIcon name="refresh-cw" className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>{isRtl ? "حفظ المورد واختياره" : "Save & Select Vendor"}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

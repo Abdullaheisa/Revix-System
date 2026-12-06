@@ -433,6 +433,7 @@ export function mapPurchaseOrderRow(row: DbPurchaseOrderRow): PurchaseOrderRecor
 
 export interface DbPurchaseOrderItemRow {
   id: string;
+  asset_code?: string | null;
   purchase_order_id: string;
   variant_id: string;
   quantity: number;
@@ -447,6 +448,7 @@ export function mapPurchaseOrderItemRow(
 ): PurchaseOrderItemRecord {
   return {
     id: row.id,
+    assetCode: row.asset_code ?? null,
     purchaseOrderId: row.purchase_order_id,
     variantId: row.variant_id,
     quantity: Number(row.quantity),

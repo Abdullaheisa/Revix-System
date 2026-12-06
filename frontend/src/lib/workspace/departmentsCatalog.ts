@@ -182,6 +182,15 @@ export const WORKSPACE_DEPARTMENTS: readonly DepartmentDefinition[] = [
       },
       {
         section: "finance",
+        subPage: "invoices",
+        icon: "file-text",
+        titleAr: "الفواتير",
+        titleEn: "Invoices",
+        descAr: "إدارة الفواتير، أوامر الشراء، والمستحقات وسداد الموردين.",
+        descEn: "Manage invoices, purchase orders, payables, and vendor payments.",
+      },
+      {
+        section: "finance",
         subPage: "approvals",
         icon: "check-circle-2",
         titleAr: "اعتمادات المدير المالي",

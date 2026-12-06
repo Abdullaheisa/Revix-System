@@ -48,6 +48,8 @@ export const REVIX_ICON_NAMES = [
   "calendar",
   "layers",
   "sparkles",
+  "landmark",
+  "credit-card",
 ] as const;
 
 export type RevixIconName = (typeof REVIX_ICON_NAMES)[number];
@@ -921,6 +923,46 @@ export function RevixIcon({
           <path d="M19 17v4" />
           <path d="M3 5h4" />
           <path d="M17 19h4" />
+        </svg>
+      );
+
+    case "landmark":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          {...sharedA11yProps}
+        >
+          <line x1="3" y1="22" x2="21" y2="22" />
+          <line x1="6" y1="18" x2="6" y2="11" />
+          <line x1="10" y1="18" x2="10" y2="11" />
+          <line x1="14" y1="18" x2="14" y2="11" />
+          <line x1="18" y1="18" x2="18" y2="11" />
+          <polygon points="12 2 20 7 4 7" />
+        </svg>
+      );
+
+    case "credit-card":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          {...sharedA11yProps}
+        >
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <line x1="2" y1="10" x2="22" y2="10" />
         </svg>
       );
 

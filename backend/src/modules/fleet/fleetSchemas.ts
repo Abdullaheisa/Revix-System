@@ -64,8 +64,71 @@ export const createPurchaseOrderSchema = z.object({
   totalAmount: z.number().min(0).optional(),
   upfrontPaid: z.number().min(0).optional(),
   installmentsCount: z.number().int().min(1).max(60).optional(),
-  notes: z.string().trim().max(500).nullable().optional(),
+  vendorInvoiceRef: z.string().trim().max(120).nullable().optional(),
+  invoiceDueDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  paymentTermsSummary: z.string().trim().max(500).nullable().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
   items: z.array(createPoItemSchema).min(1),
+});
+
+export const recordPurchaseInvoicePaymentSchema = z.object({
+  amount: z.number().positive(),
+  paymentMethod: z
+    .enum(["cash", "knet", "link", "bank_transfer", "cheque", "check", "card", "instapay"])
+    .default("bank_transfer"),
+  bankAccountCode: z.string().trim().max(64).nullable().optional(),
+  referenceNo: z.string().trim().max(120).nullable().optional(),
+  paidAt: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  notes: z.string().trim().max(500).nullable().optional(),
+});
+
+export const convertPoToInvoiceSchema = z.object({
+  vendorInvoiceRef: z.string().trim().max(120).nullable().optional(),
+  subject: z.string().trim().max(255).nullable().optional(),
+  issueDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  dueDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  discountType: z.enum(["percent", "fixed"]).optional(),
+  discountValue: z.number().min(0).optional(),
+  taxRate: z.number().min(0).max(100).optional(),
+  adjustmentAmount: z.number().optional(),
+  adjustmentLabel: z.string().trim().max(120).nullable().optional(),
+  upfrontPaid: z.number().min(0).optional(),
+  installmentsCount: z.number().int().min(1).max(60).optional(),
+  paymentTermsSummary: z.string().trim().max(500).nullable().optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  termsAndConditions: z.string().trim().max(2000).nullable().optional(),
+  attachmentName: z.string().trim().max(255).nullable().optional(),
+  attachmentDataUrl: z.string().max(8_000_000).nullable().optional(),
+  payableAccountCode: z.string().trim().max(64).nullable().optional(),
+  expenseAccountCode: z.string().trim().max(64).nullable().optional(),
+  adjustmentAccountCode: z.string().trim().max(64).nullable().optional(),
+  saveAsDraft: z.boolean().optional(),
+  markAsPaid: z.boolean().optional(),
+  paymentMethod: z
+    .enum(["cash", "knet", "link", "bank_transfer", "cheque", "check", "card", "instapay"])
+    .optional(),
+  bankAccountCode: z.string().trim().max(64).nullable().optional(),
+  paymentReferenceNo: z.string().trim().max(120).nullable().optional(),
+});
+
+export const createStandalonePurchaseInvoiceSchema = convertPoToInvoiceSchema.extend({
+  purchaseOrderId: z.string().uuid().nullable().optional(),
+  vendorId: z.string().uuid().optional(),
+  branchId: z.string().uuid().nullable().optional(),
+  currency: z.string().trim().min(2).max(10).optional(),
+  subtotalAmount: z.number().min(0).optional(),
+});
+
+export const sendPurchaseInvoiceEmailSchema = z.object({
+  toEmail: z.string().trim().email().optional(),
+  toEmails: z.array(z.string().trim().email()).min(1).max(10).optional(),
+  customMessage: z.string().trim().max(1000).nullable().optional(),
+  pdfBase64: z.string().min(10).max(10_000_000),
+  pdfFilename: z.string().trim().max(120).optional(),
+  invoiceUrl: z.string().trim().max(500).optional(),
+  locale: z.enum(["en", "ar"]).optional(),
+}).refine((d) => Boolean(d.toEmail) || (Array.isArray(d.toEmails) && d.toEmails.length > 0), {
+  message: "At least one recipient email is required.",
 });
 
 export const updatePoStatusSchema = z.object({
@@ -232,4 +295,36 @@ export const updateRentalInclusionSchema = z.object({
 
 export const updateVehicleStatusSchema = z.object({
   status: z.enum(["available", "on_rent", "maintenance", "reserved", "out_of_service"]),
+});
+
+export const createBankAccountSchema = z.object({
+  accountType: z.enum(["bank", "credit_card"]),
+  accountName: z.string().trim().min(1).max(160),
+  accountCode: z.string().trim().max(40).nullable().optional(),
+  currency: z.string().trim().min(2).max(10),
+  accountNumber: z.string().trim().max(80).nullable().optional(),
+  bankName: z.string().trim().max(160).nullable().optional(),
+  bankIdentifierCode: z.string().trim().max(80).nullable().optional(),
+  description: z.string().trim().max(500).nullable().optional(),
+  isPrimary: z.boolean().optional(),
+  branchId: z.string().uuid().nullable().optional(),
+});
+
+export const updateBankAccountSchema = createBankAccountSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
+
+export const createChartAccountSchema = z.object({
+  accountCategory: z.enum(["asset", "liability", "equity", "income", "expense"]),
+  accountType: z.string().trim().min(1).max(64),
+  accountName: z.string().trim().min(1).max(160),
+  accountCode: z.string().trim().max(40).nullable().optional(),
+  parentAccountId: z.string().uuid().nullable().optional(),
+  description: z.string().trim().max(500).nullable().optional(),
+  isSubAccount: z.boolean().optional(),
+  isWatchlist: z.boolean().optional(),
+});
+
+export const updateChartAccountSchema = createChartAccountSchema.partial().extend({
+  isActive: z.boolean().optional(),
 });

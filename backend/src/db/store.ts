@@ -3,7 +3,9 @@ import type { BranchRecord, CompanyBillingStatus, CompanyOperatingMode, CompanyR
 import type { CompanyMembershipRecord, CompanyRoleRecord, CreateCompanyMembershipInput, CreateCompanyRoleInput, CreateEmployeeInvitationInput, EmployeeInvitationRecord, UpdateCompanyMembershipInput, UpdateCompanyRoleInput } from "./contracts/team.ts";
 import type { CompanyNetworkInvitationRecord, CompanyNetworkLinkRecord, CreateNetworkInvitationInput, CreateNetworkLinkInput, NetworkInvitationStatus, NetworkLinkStatus, NetworkPermittedBranchRecord } from "./contracts/network.ts";
 import type { CreateFleetPriceListInput, CreateFleetVehicleInput, CreateRentalInclusionInput, CreateVehicleBodyStyleInput, CreateVehicleColorInput, CreateVehiclePhotoInput, CreateVehicleVariantInput, DriverRecord, FleetPriceListRecord, FleetVehicleFilterOptions, FleetVehicleRecord, FleetVehicleStatus, RentalInclusionRecord, UpdateFleetPriceListInput, UpdateFleetVehicleInput, UpdateRentalInclusionInput, UpdateVehicleVariantInput, VehicleBodyStyleRecord, VehicleCategory, VehicleColorRecord, VehicleInspectionRecord, VehicleInsurancePolicyRecord, VehicleLifecycleProfile, VehicleMaintenanceLogRecord, VehicleMovementRecord, VehiclePhotoRecord, VehicleVariantRecord } from "./contracts/fleet.ts";
-import type { CreatePurchaseOrderInput, CreateVendorInput, PurchaseOrderRecord, PurchaseOrderStatus, ReceiveVehicleFromPoInput, UpdateVendorInput, VendorCategory, VendorRecord } from "./contracts/purchasing.ts";
+import type { ConvertPoToInvoiceInput, CreatePurchaseOrderInput, CreateStandalonePurchaseInvoiceInput, CreateVendorInput, PurchaseInvoiceRecord, PurchaseOrderRecord, PurchaseOrderStatus, ReceiveVehicleFromPoInput, RecordPurchaseInvoicePaymentInput, UpdateVendorInput, VendorCategory, VendorRecord } from "./contracts/purchasing.ts";
+import type { BankingOverviewResult, CreateFinanceBankAccountInput, FinanceBankAccountRecord, UpdateFinanceBankAccountInput } from "./contracts/banking.ts";
+import type { ChartAccountCategory, ChartAccountDetailResult, CreateFinanceChartAccountInput, FinanceChartAccountRecord, UpdateFinanceChartAccountInput } from "./contracts/coa.ts";
 import type {
   ContractVoucherRecord,
   ContractVoucherType,
@@ -360,6 +362,62 @@ export interface AuthDataStore {
     signatureDataUrl: string,
     signedByName: string,
   ): Promise<PurchaseOrderRecord | null>;
+  listPurchaseInvoices(
+    companyId: string,
+    filter?: { branchId?: string; vendorId?: string; status?: string },
+  ): Promise<PurchaseInvoiceRecord[]>;
+  findPurchaseInvoiceByPoId(poId: string): Promise<PurchaseInvoiceRecord | null>;
+  recordPurchaseInvoicePayment(
+    input: RecordPurchaseInvoicePaymentInput,
+  ): Promise<PurchaseInvoiceRecord | null>;
+  convertPurchaseOrderToInvoice(
+    input: ConvertPoToInvoiceInput,
+  ): Promise<PurchaseInvoiceRecord>;
+  createPurchaseInvoice(
+    input: CreateStandalonePurchaseInvoiceInput,
+  ): Promise<PurchaseInvoiceRecord>;
+  issuePurchaseInvoice(
+    invoiceId: string,
+    companyId: string,
+  ): Promise<PurchaseInvoiceRecord | null>;
+
+  // Finance Banking Accounts
+  listBankAccounts(
+    companyId: string,
+    filter?: { accountType?: "bank" | "credit_card"; activeOnly?: boolean },
+  ): Promise<FinanceBankAccountRecord[]>;
+  createBankAccount(
+    input: CreateFinanceBankAccountInput,
+  ): Promise<FinanceBankAccountRecord>;
+  updateBankAccount(
+    companyId: string,
+    accountId: string,
+    input: UpdateFinanceBankAccountInput,
+  ): Promise<FinanceBankAccountRecord | null>;
+  deleteBankAccount(companyId: string, accountId: string): Promise<boolean>;
+  getBankingOverview(
+    companyId: string,
+    options?: { days?: number; accountId?: string },
+  ): Promise<BankingOverviewResult>;
+
+  // Finance Chart of Accounts
+  listChartAccounts(
+    companyId: string,
+    filter?: { category?: ChartAccountCategory; activeOnly?: boolean },
+  ): Promise<FinanceChartAccountRecord[]>;
+  createChartAccount(
+    input: CreateFinanceChartAccountInput,
+  ): Promise<FinanceChartAccountRecord>;
+  updateChartAccount(
+    companyId: string,
+    accountId: string,
+    input: UpdateFinanceChartAccountInput,
+  ): Promise<FinanceChartAccountRecord | null>;
+  deleteChartAccount(companyId: string, accountId: string): Promise<boolean>;
+  getChartAccountDetail(
+    companyId: string,
+    accountId: string,
+  ): Promise<ChartAccountDetailResult | null>;
 
   // Vehicle Makes & Models Catalog
   listVehicleMakes(companyId: string): Promise<
@@ -828,4 +886,6 @@ export type * from "./contracts/team.ts";
 export type * from "./contracts/network.ts";
 export type * from "./contracts/fleet.ts";
 export type * from "./contracts/purchasing.ts";
+export type * from "./contracts/banking.ts";
+export type * from "./contracts/coa.ts";
 export type * from "./contracts/rentals.ts";

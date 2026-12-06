@@ -54,7 +54,12 @@ function getSubPageIcon(subPageId: string, fallback: RevixIconName): RevixIconNa
       return "shield-check";
     case "purchase-orders":
     case "rental-contracts":
+    case "invoices":
       return "file-text";
+    case "banking":
+      return "landmark";
+    case "chart-of-accounts":
+      return "layers";
     case "rental-calendar":
       return "calendar";
     case "rental-inclusions":

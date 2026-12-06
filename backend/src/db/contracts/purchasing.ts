@@ -89,6 +89,7 @@ export type PurchaseOrderStatus =
 
 export interface PurchaseOrderItemRecord {
   id: string;
+  assetCode?: string | null;
   purchaseOrderId: string;
   variantId: string;
   quantity: number;
@@ -134,9 +135,154 @@ export interface PurchaseOrderRecord {
   signatureDataUrl?: string | null;
   signedByName?: string | null;
   signedAt?: Date | null;
+  invoice?: PurchaseInvoiceRecord | null;
+}
+
+export type PurchaseInvoiceStatus =
+  | "draft"
+  | "pending_approval"
+  | "unpaid"
+  | "partially_paid"
+  | "paid"
+  | "cancelled";
+
+export type InvoiceDiscountType = "percent" | "fixed";
+
+export interface PurchaseInvoicePaymentRecord {
+  id: string;
+  purchaseInvoiceId: string;
+  companyId: string;
+  amount: number;
+  currency: string;
+  paymentMethod: string;
+  bankAccountCode?: string | null;
+  referenceNo: string | null;
+  paidAt: string;
+  notes: string | null;
+  recordedByUserId: string | null;
+  createdAt: Date;
+}
+
+export interface PurchaseInvoiceRecord {
+  id: string;
+  companyId: string;
+  branchId: string | null;
+  purchaseOrderId: string | null;
+  poNumber?: string;
+  poStatus?: PurchaseOrderStatus;
+  vendorId: string;
+  vendorName?: string;
+  branchName?: string | null;
+  invoiceNumber: string;
+  vendorInvoiceRef: string | null;
+  subject?: string | null;
+  issueDate: string;
+  dueDate: string | null;
+  currency: string;
+  subtotalAmount?: number;
+  discountType?: InvoiceDiscountType;
+  discountValue?: number;
+  discountAmount?: number;
+  taxRate?: number;
+  taxAmount?: number;
+  adjustmentAmount?: number;
+  adjustmentLabel?: string | null;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  paymentTermsSummary: string | null;
+  status: PurchaseInvoiceStatus;
+  notes: string | null;
+  termsAndConditions?: string | null;
+  attachmentName?: string | null;
+  attachmentDataUrl?: string | null;
+  payableAccountCode?: string | null;
+  expenseAccountCode?: string | null;
+  adjustmentAccountCode?: string | null;
+  createdByUserId: string | null;
+  createdByUserName?: string | null;
+  payments?: PurchaseInvoicePaymentRecord[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RecordPurchaseInvoicePaymentInput {
+  invoiceId: string;
+  companyId: string;
+  amount: number;
+  paymentMethod?: string;
+  bankAccountCode?: string | null;
+  referenceNo?: string | null;
+  paidAt?: string;
+  notes?: string | null;
+  recordedByUserId?: string | null;
+}
+
+export interface CreateStandalonePurchaseInvoiceInput {
+  companyId: string;
+  branchId?: string | null;
+  vendorId: string;
+  currency?: string;
+  subtotalAmount: number;
+  vendorInvoiceRef?: string | null;
+  subject?: string | null;
+  issueDate?: string;
+  dueDate?: string | null;
+  discountType?: InvoiceDiscountType;
+  discountValue?: number;
+  taxRate?: number;
+  adjustmentAmount?: number;
+  adjustmentLabel?: string | null;
+  upfrontPaid?: number;
+  installmentsCount?: number;
+  paymentTermsSummary?: string | null;
+  notes?: string | null;
+  termsAndConditions?: string | null;
+  attachmentName?: string | null;
+  attachmentDataUrl?: string | null;
+  payableAccountCode?: string | null;
+  expenseAccountCode?: string | null;
+  adjustmentAccountCode?: string | null;
+  saveAsDraft?: boolean;
+  markAsPaid?: boolean;
+  paymentMethod?: string;
+  bankAccountCode?: string | null;
+  paymentReferenceNo?: string | null;
+  createdByUserId?: string | null;
+}
+
+export interface ConvertPoToInvoiceInput {
+  purchaseOrderId: string;
+  companyId: string;
+  vendorInvoiceRef?: string | null;
+  subject?: string | null;
+  issueDate?: string;
+  dueDate?: string | null;
+  discountType?: InvoiceDiscountType;
+  discountValue?: number;
+  taxRate?: number;
+  adjustmentAmount?: number;
+  adjustmentLabel?: string | null;
+  upfrontPaid?: number;
+  installmentsCount?: number;
+  paymentTermsSummary?: string | null;
+  notes?: string | null;
+  termsAndConditions?: string | null;
+  attachmentName?: string | null;
+  attachmentDataUrl?: string | null;
+  payableAccountCode?: string | null;
+  expenseAccountCode?: string | null;
+  adjustmentAccountCode?: string | null;
+  saveAsDraft?: boolean;
+  markAsPaid?: boolean;
+  paymentMethod?: string;
+  bankAccountCode?: string | null;
+  paymentReferenceNo?: string | null;
+  createdByUserId?: string | null;
 }
 
 export interface CreatePurchaseOrderItemInput {
+  assetCode?: string | null;
   variantId: string;
   quantity: number;
   unitPrice: number;
@@ -157,6 +303,9 @@ export interface CreatePurchaseOrderInput {
   totalAmount?: number;
   upfrontPaid?: number;
   installmentsCount?: number;
+  vendorInvoiceRef?: string | null;
+  invoiceDueDate?: string | null;
+  paymentTermsSummary?: string | null;
   notes?: string | null;
   createdByUserId?: string | null;
   items: CreatePurchaseOrderItemInput[];

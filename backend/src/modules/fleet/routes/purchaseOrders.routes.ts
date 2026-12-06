@@ -1,4 +1,4 @@
-import { createPurchaseOrderSchema, updatePoStatusSchema, receiveVehicleSchema } from ".././fleetSchemas.ts";
+import { createPurchaseOrderSchema, updatePoStatusSchema, receiveVehicleSchema, recordPurchaseInvoicePaymentSchema, convertPoToInvoiceSchema, createStandalonePurchaseInvoiceSchema, sendPurchaseInvoiceEmailSchema } from ".././fleetSchemas.ts";
 import { Router, type Response } from "express";
 import { type AuthenticatedTenantRequest } from "../../team/rbacMiddleware.ts";
 import type { FleetRouteContext } from "../fleetRouteContext.ts";
@@ -168,6 +168,178 @@ router.post(
           branchId: parsed.data.branchId || null,
         });
         res.status(201).json({ ok: true, data: result });
+      } catch (err) {
+        handleFleetError(res, err);
+      }
+    },
+  );
+
+router.get(
+    "/purchase-invoices",
+    guards.requirePermission("fleet", "read"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      try {
+        const branchId = typeof req.query.branchId === "string" ? req.query.branchId : undefined;
+        const vendorId = typeof req.query.vendorId === "string" ? req.query.vendorId : undefined;
+        const status = typeof req.query.status === "string" ? req.query.status : undefined;
+        const invoices = await fleetService.listPurchaseInvoices(req.tenantActor!, {
+          branchId,
+          vendorId,
+          status,
+        });
+        res.status(200).json({ ok: true, data: invoices });
+      } catch (err) {
+        handleFleetError(res, err);
+      }
+    },
+  );
+
+router.post(
+    "/purchase-invoices/:id/payments",
+    guards.requirePermission("fleet", "update"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      const rawId = req.params.id;
+      const invoiceId = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!invoiceId) {
+        res.status(400).json({ ok: false, error: { code: "BAD_REQUEST", message: "Invoice ID is required." } });
+        return;
+      }
+      const parsed = recordPurchaseInvoicePaymentSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid invoice payment payload.",
+            details: parsed.error.flatten(),
+          },
+        });
+        return;
+      }
+      try {
+        const updated = await fleetService.recordPurchaseInvoicePayment(
+          req.tenantActor!,
+          invoiceId,
+          parsed.data,
+        );
+        res.status(201).json({ ok: true, data: updated });
+      } catch (err) {
+        handleFleetError(res, err);
+      }
+    },
+  );
+
+router.post(
+    "/purchase-invoices",
+    guards.requirePermission("fleet", "create"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      const parsed = createStandalonePurchaseInvoiceSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid purchase invoice payload.",
+            details: parsed.error.flatten(),
+          },
+        });
+        return;
+      }
+      try {
+        const created = await fleetService.createStandalonePurchaseInvoice(
+          req.tenantActor!,
+          parsed.data,
+        );
+        res.status(201).json({ ok: true, data: created });
+      } catch (err) {
+        handleFleetError(res, err);
+      }
+    },
+  );
+
+router.post(
+    "/purchase-invoices/:id/issue",
+    guards.requirePermission("fleet", "update"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      const rawId = req.params.id;
+      const invoiceId = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!invoiceId) {
+        res.status(400).json({ ok: false, error: { code: "BAD_REQUEST", message: "Invoice ID is required." } });
+        return;
+      }
+      try {
+        const updated = await fleetService.issuePurchaseInvoice(req.tenantActor!, invoiceId);
+        res.status(200).json({ ok: true, data: updated });
+      } catch (err) {
+        handleFleetError(res, err);
+      }
+    },
+  );
+
+router.post(
+    "/purchase-invoices/:id/send-email",
+    guards.requirePermission("fleet", "update"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      const rawId = req.params.id;
+      const invoiceId = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!invoiceId) {
+        res.status(400).json({ ok: false, error: { code: "BAD_REQUEST", message: "Invoice ID is required." } });
+        return;
+      }
+      const parsed = sendPurchaseInvoiceEmailSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid email payload.",
+            details: parsed.error.flatten(),
+          },
+        });
+        return;
+      }
+      try {
+        const result = await fleetService.sendPurchaseInvoiceEmail(
+          req.tenantActor!,
+          invoiceId,
+          parsed.data,
+        );
+        res.status(200).json({ ok: true, data: result });
+      } catch (err) {
+        handleFleetError(res, err);
+      }
+    },
+  );
+
+router.post(
+    "/purchase-orders/:id/convert-to-invoice",
+    guards.requirePermission("fleet", "update"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      const rawId = req.params.id;
+      const poId = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!poId) {
+        res.status(400).json({ ok: false, error: { code: "BAD_REQUEST", message: "PO ID is required." } });
+        return;
+      }
+      const parsed = convertPoToInvoiceSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          ok: false,
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Invalid invoice conversion payload.",
+            details: parsed.error.flatten(),
+          },
+        });
+        return;
+      }
+      try {
+        const invoice = await fleetService.convertPurchaseOrderToInvoice(
+          req.tenantActor!,
+          poId,
+          parsed.data,
+        );
+        res.status(201).json({ ok: true, data: invoice });
       } catch (err) {
         handleFleetError(res, err);
       }

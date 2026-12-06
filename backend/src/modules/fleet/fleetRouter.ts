@@ -17,6 +17,8 @@ import { registerInclusionsRoutes } from "./routes/inclusions.routes.ts";
 import { registerCustomersRoutes } from "./routes/customers.routes.ts";
 import { registerContractsRoutes } from "./routes/contracts.routes.ts";
 import { registerReservationsRoutes } from "./routes/reservations.routes.ts";
+import { registerBankingRoutes } from "./routes/banking.routes.ts";
+import { registerChartOfAccountsRoutes } from "./routes/coa.routes.ts";
 
 export function createFleetRouter(options: {
  authService: AuthService; teamService: TeamService; fleetService: FleetService; env: BackendEnvConfig;
@@ -36,5 +38,7 @@ export function createFleetRouter(options: {
  registerCustomersRoutes(router, context);
  registerContractsRoutes(router, context);
  registerReservationsRoutes(router, context);
+ registerBankingRoutes(router, context);
+ registerChartOfAccountsRoutes(router, context);
  return router;
 }

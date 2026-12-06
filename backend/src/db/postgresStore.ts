@@ -1467,31 +1467,43 @@ export class PostgresAuthDataStore implements AuthDataStore {
         ],
       );
 
+      let nextAssetSeq = await this.getMaxCompanyAssetSeq(client, input.companyId);
+
       const items: PurchaseOrderItemRecord[] = [];
       for (const item of input.items) {
-        const itemRes = await client.query<DbPurchaseOrderItemRow>(
-          `INSERT INTO purchase_order_items
-            (id, purchase_order_id, variant_id, quantity, unit_price, received_count, vin, color, notes)
-           VALUES ($1, $2, $3, $4, $5, 0, $6, $7, $8)
-           RETURNING *`,
-          [
-            crypto.randomUUID(),
-            id,
-            item.variantId,
-            item.quantity,
-            item.unitPrice,
-            item.vin?.trim() || null,
-            item.color?.trim() || null,
-            item.notes?.trim() || null,
-          ],
-        );
-        items.push(mapPurchaseOrderItemRow(itemRes.rows[0]!));
+        const unitCount = Math.max(1, Math.floor(Number(item.quantity) || 1));
+        for (let u = 0; u < unitCount; u++) {
+          nextAssetSeq += 1;
+          const itemAssetCode =
+            unitCount === 1 && item.assetCode?.trim()
+              ? item.assetCode.trim()
+              : String(nextAssetSeq).padStart(4, "0");
+
+          const itemRes = await client.query<DbPurchaseOrderItemRow>(
+            `INSERT INTO purchase_order_items
+              (id, asset_code, purchase_order_id, variant_id, quantity, unit_price, received_count, vin, color, notes)
+             VALUES ($1, $2, $3, $4, 1, $5, 0, $6, $7, $8)
+             RETURNING *`,
+            [
+              crypto.randomUUID(),
+              itemAssetCode,
+              id,
+              item.variantId,
+              item.unitPrice,
+              item.vin?.trim() || null,
+              item.color?.trim() || null,
+              item.notes?.trim() || null,
+            ],
+          );
+          items.push(mapPurchaseOrderItemRow(itemRes.rows[0]!));
+        }
       }
 
       await client.query("COMMIT");
 
       const record = mapPurchaseOrderRow(poRes.rows[0]!);
       record.items = items;
+      record.invoice = null;
       return record;
     } catch (err) {
       await client.query("ROLLBACK");
@@ -1499,6 +1511,29 @@ export class PostgresAuthDataStore implements AuthDataStore {
     } finally {
       client.release();
     }
+  }
+
+  private async getMaxCompanyAssetSeq(
+    queryable: { query: pg.Pool["query"] },
+    companyId: string,
+  ): Promise<number> {
+    const res = await queryable.query<{ max_seq: number }>(
+      `SELECT GREATEST(
+         COALESCE((
+           SELECT MAX(CAST(SUBSTRING(asset_code FROM '^(?:VEH-)?([0-9]+)$') AS INTEGER))
+           FROM fleet_vehicles
+           WHERE company_id = $1
+         ), 0),
+         COALESCE((
+           SELECT MAX(CAST(SUBSTRING(poi.asset_code FROM '^(?:VEH-)?([0-9]+)$') AS INTEGER))
+           FROM purchase_order_items poi
+           JOIN purchase_orders po ON po.id = poi.purchase_order_id
+           WHERE po.company_id = $1
+         ), 0)
+       )::int AS max_seq`,
+      [companyId],
+    );
+    return Number(res.rows[0]?.max_seq ?? 0);
   }
 
   async findPurchaseOrderById(poId: string): Promise<PurchaseOrderRecord | null> {
@@ -1522,12 +1557,13 @@ export class PostgresAuthDataStore implements AuthDataStore {
     if (!poRow) return null;
 
     const itemsRes = await this.pool.query<DbPurchaseOrderItemRow>(
-      `SELECT * FROM purchase_order_items WHERE purchase_order_id = $1 ORDER BY created_at ASC`,
+      `SELECT * FROM purchase_order_items WHERE purchase_order_id = $1 ORDER BY COALESCE(asset_code, ''), created_at ASC`,
       [poId],
     );
 
     const record = mapPurchaseOrderRow(poRow);
     record.items = itemsRes.rows.map(mapPurchaseOrderItemRow);
+    record.invoice = await this.findPurchaseInvoiceByPoId(poId);
     return record;
   }
 
@@ -1577,7 +1613,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
     let itemsByPoId = new Map<string, PurchaseOrderItemRecord[]>();
     if (poIds.length > 0) {
       const itemsRes = await this.pool.query<DbPurchaseOrderItemRow>(
-        `SELECT * FROM purchase_order_items WHERE purchase_order_id = ANY($1::uuid[])`,
+        `SELECT * FROM purchase_order_items WHERE purchase_order_id = ANY($1::uuid[]) ORDER BY COALESCE(asset_code, ''), created_at ASC`,
         [poIds],
       );
       for (const row of itemsRes.rows) {
@@ -1587,11 +1623,1382 @@ export class PostgresAuthDataStore implements AuthDataStore {
       }
     }
 
+    const invoicesByPoId = new Map<string, import("./contracts/purchasing.ts").PurchaseInvoiceRecord>();
+    if (poIds.length > 0) {
+      const invRes = await this.pool.query<Record<string, unknown>>(
+        `SELECT pi.*, v.name AS vendor_name, b.name AS branch_name,
+                po.po_number, po.status AS po_status,
+                COALESCE(cu.full_name, cu.email) AS created_by_user_name
+         FROM purchase_invoices pi
+         LEFT JOIN purchase_orders po ON po.id = pi.purchase_order_id
+         LEFT JOIN vendors v ON v.id = pi.vendor_id
+         LEFT JOIN branches b ON b.id = pi.branch_id
+         LEFT JOIN users cu ON cu.id = pi.created_by_user_id
+         WHERE pi.purchase_order_id = ANY($1::uuid[])`,
+        [poIds],
+      );
+      for (const r of invRes.rows) {
+        const mapped = this.mapPurchaseInvoiceRow(r);
+        if (mapped.purchaseOrderId) {
+          invoicesByPoId.set(mapped.purchaseOrderId, mapped);
+        }
+      }
+    }
+
     return res.rows.map((row) => {
       const record = mapPurchaseOrderRow(row);
       record.items = itemsByPoId.get(row.id) ?? [];
+      record.invoice = invoicesByPoId.get(row.id) ?? null;
       return record;
     });
+  }
+
+  private mapPurchaseInvoiceRow(
+    r: Record<string, unknown>,
+  ): import("./contracts/purchasing.ts").PurchaseInvoiceRecord {
+    return {
+      id: String(r.id),
+      companyId: String(r.company_id),
+      branchId: r.branch_id ? String(r.branch_id) : null,
+      purchaseOrderId: r.purchase_order_id ? String(r.purchase_order_id) : null,
+      poNumber: r.po_number ? String(r.po_number) : undefined,
+      poStatus: r.po_status as PurchaseOrderStatus | undefined,
+      vendorId: String(r.vendor_id),
+      vendorName: r.vendor_name ? String(r.vendor_name) : undefined,
+      branchName: r.branch_name ? String(r.branch_name) : null,
+      invoiceNumber: String(r.invoice_number),
+      vendorInvoiceRef: r.vendor_invoice_ref ? String(r.vendor_invoice_ref) : null,
+      subject: r.subject ? String(r.subject) : null,
+      issueDate: this.formatPgDate(r.issue_date),
+      dueDate: r.due_date ? this.formatPgDate(r.due_date) : null,
+      currency: String(r.currency),
+      subtotalAmount: Number(r.subtotal_amount ?? r.total_amount ?? 0),
+      discountType: (r.discount_type === "percent" ? "percent" : "fixed") as import("./contracts/purchasing.ts").InvoiceDiscountType,
+      discountValue: Number(r.discount_value || 0),
+      discountAmount: Number(r.discount_amount || 0),
+      taxRate: Number(r.tax_rate || 0),
+      taxAmount: Number(r.tax_amount || 0),
+      adjustmentAmount: Number(r.adjustment_amount || 0),
+      adjustmentLabel: r.adjustment_label ? String(r.adjustment_label) : null,
+      totalAmount: Number(r.total_amount || 0),
+      paidAmount: Number(r.paid_amount || 0),
+      remainingAmount: Number(r.remaining_amount || 0),
+      paymentTermsSummary: r.payment_terms_summary ? String(r.payment_terms_summary) : null,
+      status: r.status as import("./contracts/purchasing.ts").PurchaseInvoiceStatus,
+      notes: r.notes ? String(r.notes) : null,
+      termsAndConditions: r.terms_and_conditions ? String(r.terms_and_conditions) : null,
+      attachmentName: r.attachment_name ? String(r.attachment_name) : null,
+      attachmentDataUrl: r.attachment_data_url ? String(r.attachment_data_url) : null,
+      payableAccountCode: r.payable_account_code ? String(r.payable_account_code) : null,
+      expenseAccountCode: r.expense_account_code ? String(r.expense_account_code) : null,
+      adjustmentAccountCode: r.adjustment_account_code ? String(r.adjustment_account_code) : null,
+      createdByUserId: r.created_by_user_id ? String(r.created_by_user_id) : null,
+      createdByUserName: r.created_by_user_name ? String(r.created_by_user_name) : null,
+      createdAt: new Date(r.created_at as string | Date),
+      updatedAt: new Date(r.updated_at as string | Date),
+    };
+  }
+
+  async findPurchaseInvoiceById(
+    invoiceId: string,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord | null> {
+    const res = await this.pool.query<Record<string, unknown>>(
+      `SELECT pi.*, v.name AS vendor_name, b.name AS branch_name,
+              po.po_number, po.status AS po_status,
+              COALESCE(cu.full_name, cu.email) AS created_by_user_name
+       FROM purchase_invoices pi
+       LEFT JOIN purchase_orders po ON po.id = pi.purchase_order_id
+       LEFT JOIN vendors v ON v.id = pi.vendor_id
+       LEFT JOIN branches b ON b.id = pi.branch_id
+       LEFT JOIN users cu ON cu.id = pi.created_by_user_id
+       WHERE pi.id = $1
+       LIMIT 1`,
+      [invoiceId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    const inv = this.mapPurchaseInvoiceRow(row);
+    const payRes = await this.pool.query<Record<string, unknown>>(
+      `SELECT * FROM purchase_invoice_payments
+       WHERE purchase_invoice_id = $1
+       ORDER BY paid_at DESC, created_at DESC`,
+      [inv.id],
+    );
+    inv.payments = payRes.rows.map((p) => ({
+      id: String(p.id),
+      purchaseInvoiceId: String(p.purchase_invoice_id),
+      companyId: String(p.company_id),
+      amount: Number(p.amount || 0),
+      currency: String(p.currency),
+      paymentMethod: String(p.payment_method),
+      bankAccountCode: p.bank_account_code ? String(p.bank_account_code) : null,
+      referenceNo: p.reference_no ? String(p.reference_no) : null,
+      paidAt: this.formatPgDate(p.paid_at),
+      notes: p.notes ? String(p.notes) : null,
+      recordedByUserId: p.recorded_by_user_id ? String(p.recorded_by_user_id) : null,
+      createdAt: new Date(p.created_at as string | Date),
+    }));
+    return inv;
+  }
+
+  async findPurchaseInvoiceByPoId(
+    poId: string,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord | null> {
+    const res = await this.pool.query<{ id: string }>(
+      `SELECT id FROM purchase_invoices WHERE purchase_order_id = $1 LIMIT 1`,
+      [poId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return this.findPurchaseInvoiceById(String(row.id));
+  }
+
+  async listPurchaseInvoices(
+    companyId: string,
+    filter?: { branchId?: string; vendorId?: string; status?: string },
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord[]> {
+    let sql = `
+      SELECT pi.*, v.name AS vendor_name, b.name AS branch_name,
+             po.po_number, po.status AS po_status,
+             COALESCE(cu.full_name, cu.email) AS created_by_user_name
+      FROM purchase_invoices pi
+      LEFT JOIN purchase_orders po ON po.id = pi.purchase_order_id
+      LEFT JOIN vendors v ON v.id = pi.vendor_id
+      LEFT JOIN branches b ON b.id = pi.branch_id
+      LEFT JOIN users cu ON cu.id = pi.created_by_user_id
+      WHERE pi.company_id = $1
+    `;
+    const params: unknown[] = [companyId];
+    if (filter?.branchId) {
+      params.push(filter.branchId);
+      sql += ` AND pi.branch_id = $${params.length}`;
+    }
+    if (filter?.vendorId) {
+      params.push(filter.vendorId);
+      sql += ` AND pi.vendor_id = $${params.length}`;
+    }
+    if (filter?.status) {
+      params.push(filter.status);
+      sql += ` AND pi.status = $${params.length}`;
+    }
+    sql += ` ORDER BY pi.created_at DESC`;
+
+    const res = await this.pool.query<Record<string, unknown>>(sql, params);
+    const invoices = res.rows.map((r) => this.mapPurchaseInvoiceRow(r));
+    if (invoices.length > 0) {
+      const ids = invoices.map((i) => i.id);
+      const payRes = await this.pool.query<Record<string, unknown>>(
+        `SELECT * FROM purchase_invoice_payments
+         WHERE purchase_invoice_id = ANY($1::uuid[])
+         ORDER BY paid_at DESC, created_at DESC`,
+        [ids],
+      );
+      const paymentsByInv = new Map<string, import("./contracts/purchasing.ts").PurchaseInvoicePaymentRecord[]>();
+      for (const p of payRes.rows) {
+        const invId = String(p.purchase_invoice_id);
+        const arr = paymentsByInv.get(invId) ?? [];
+        arr.push({
+          id: String(p.id),
+          purchaseInvoiceId: invId,
+          companyId: String(p.company_id),
+          amount: Number(p.amount || 0),
+          currency: String(p.currency),
+          paymentMethod: String(p.payment_method),
+          bankAccountCode: p.bank_account_code ? String(p.bank_account_code) : null,
+          referenceNo: p.reference_no ? String(p.reference_no) : null,
+          paidAt: this.formatPgDate(p.paid_at),
+          notes: p.notes ? String(p.notes) : null,
+          recordedByUserId: p.recorded_by_user_id ? String(p.recorded_by_user_id) : null,
+          createdAt: new Date(p.created_at as string | Date),
+        });
+        paymentsByInv.set(invId, arr);
+      }
+      for (const inv of invoices) {
+        inv.payments = paymentsByInv.get(inv.id) ?? [];
+      }
+    }
+    return invoices;
+  }
+
+  async recordPurchaseInvoicePayment(
+    input: import("./contracts/purchasing.ts").RecordPurchaseInvoicePaymentInput,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord | null> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const invRes = await client.query<Record<string, unknown>>(
+        `SELECT * FROM purchase_invoices WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+        [input.invoiceId, input.companyId],
+      );
+      const inv = invRes.rows[0];
+      if (!inv) {
+        await client.query("ROLLBACK");
+        return null;
+      }
+
+      const poId = inv.purchase_order_id ? String(inv.purchase_order_id) : null;
+      const currency = String(inv.currency || "EGP");
+      const totalAmount = Number(inv.total_amount || 0);
+      const currentPaid = Number(inv.paid_amount || 0);
+      const nextPaid = Math.min(totalAmount, Number((currentPaid + input.amount).toFixed(2)));
+      const nextRemaining = Math.max(0, Number((totalAmount - nextPaid).toFixed(2)));
+      const nextStatus =
+        String(inv.status) === "cancelled"
+          ? "cancelled"
+          : nextRemaining <= 0 && totalAmount > 0
+            ? "paid"
+            : nextPaid > 0
+              ? "partially_paid"
+              : String(inv.status);
+
+      await client.query(
+        `INSERT INTO purchase_invoice_payments
+          (id, purchase_invoice_id, company_id, amount, currency, payment_method, bank_account_code, reference_no, paid_at, notes, recorded_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::date, CURRENT_DATE), $10, $11)`,
+        [
+          crypto.randomUUID(),
+          input.invoiceId,
+          input.companyId,
+          input.amount,
+          currency,
+          input.paymentMethod || "bank_transfer",
+          input.bankAccountCode?.trim() || null,
+          input.referenceNo?.trim() || null,
+          input.paidAt || null,
+          input.notes?.trim() || null,
+          input.recordedByUserId ?? null,
+        ],
+      );
+
+      await client.query(
+        `UPDATE purchase_invoices
+         SET paid_amount = $2,
+             remaining_amount = $3,
+             status = $4,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [input.invoiceId, nextPaid, nextRemaining, nextStatus],
+      );
+
+      if (poId) {
+        await client.query(
+          `UPDATE purchase_orders
+           SET upfront_paid = $2,
+               remaining_amount = $3,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [poId, nextPaid, nextRemaining],
+        );
+      }
+
+      await client.query("COMMIT");
+      return this.findPurchaseInvoiceById(input.invoiceId);
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async convertPurchaseOrderToInvoice(
+    input: import("./contracts/purchasing.ts").ConvertPoToInvoiceInput,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const poRes = await client.query<DbPurchaseOrderRow>(
+        `SELECT * FROM purchase_orders WHERE id = $1 AND company_id = $2 FOR UPDATE`,
+        [input.purchaseOrderId, input.companyId],
+      );
+      const poRow = poRes.rows[0];
+      if (!poRow) throw new Error("Purchase order not found");
+
+      const existingRes = await client.query<{ id: string }>(
+        `SELECT id FROM purchase_invoices WHERE purchase_order_id = $1 LIMIT 1`,
+        [input.purchaseOrderId],
+      );
+      if (existingRes.rows.length > 0) {
+        throw new Error("INVOICE_ALREADY_EXISTS");
+      }
+
+      const subtotalAmount = Number(poRow.total_amount || 0);
+      const discountType = input.discountType === "percent" ? "percent" : "fixed";
+      const discountValue = Math.max(0, Number(input.discountValue ?? 0));
+      const discountAmount = Number(
+        (
+          discountType === "percent"
+            ? (subtotalAmount * Math.min(100, discountValue)) / 100
+            : Math.min(subtotalAmount, discountValue)
+        ).toFixed(2),
+      );
+      const taxableBase = Math.max(0, subtotalAmount - discountAmount);
+      const taxRate = Math.max(0, Math.min(100, Number(input.taxRate ?? 0)));
+      const taxAmount = Number(((taxableBase * taxRate) / 100).toFixed(2));
+      const adjustmentAmount = Number(Number(input.adjustmentAmount ?? 0).toFixed(2));
+      const totalAmount = Math.max(
+        0,
+        Number((taxableBase + taxAmount + adjustmentAmount).toFixed(2)),
+      );
+      const paidAmount = input.saveAsDraft
+        ? 0
+        : input.markAsPaid
+          ? totalAmount
+          : Math.min(
+              totalAmount,
+              Math.max(0, Number(input.upfrontPaid ?? poRow.upfront_paid ?? 0)),
+            );
+      const remainingAmount = Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
+      const installmentsCount = input.installmentsCount ?? Number(poRow.installments_count || 1);
+      const issueDate = input.issueDate || new Date().toISOString().slice(0, 10);
+      const defaultDue = (() => {
+        const d = new Date(issueDate);
+        d.setDate(d.getDate() + 30);
+        return d.toISOString().slice(0, 10);
+      })();
+      const dueDate = input.dueDate ?? defaultDue;
+      const invoiceId = crypto.randomUUID();
+      const invoiceNumber = `PINV-${String(poRow.po_number).replace(/^PO-/i, "")}`;
+      const status =
+        poRow.status === "cancelled"
+          ? "cancelled"
+          : input.saveAsDraft
+            ? "draft"
+            : remainingAmount <= 0 && totalAmount > 0
+              ? "paid"
+              : paidAmount > 0
+                ? "partially_paid"
+                : "unpaid";
+
+      await client.query(
+        `INSERT INTO purchase_invoices
+          (id, company_id, branch_id, purchase_order_id, vendor_id, invoice_number,
+           vendor_invoice_ref, subject, issue_date, due_date, currency,
+           subtotal_amount, discount_type, discount_value, discount_amount,
+           tax_rate, tax_amount, adjustment_amount, adjustment_label,
+           total_amount, paid_amount, remaining_amount, payment_terms_summary,
+           status, notes, terms_and_conditions, attachment_name, attachment_data_url,
+           payable_account_code, expense_account_code, adjustment_account_code, created_by_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)`,
+        [
+          invoiceId,
+          input.companyId,
+          poRow.branch_id ?? null,
+          poRow.id,
+          poRow.vendor_id,
+          invoiceNumber,
+          input.vendorInvoiceRef?.trim() || null,
+          input.subject?.trim() || null,
+          issueDate,
+          dueDate,
+          poRow.currency || "EGP",
+          subtotalAmount,
+          discountType,
+          discountValue,
+          discountAmount,
+          taxRate,
+          taxAmount,
+          adjustmentAmount,
+          input.adjustmentLabel?.trim() || null,
+          totalAmount,
+          paidAmount,
+          remainingAmount,
+          input.paymentTermsSummary?.trim() || null,
+          status,
+          input.notes?.trim() || poRow.notes || null,
+          input.termsAndConditions?.trim() || null,
+          input.attachmentName?.trim() || null,
+          input.attachmentDataUrl || null,
+          input.payableAccountCode?.trim() || null,
+          input.expenseAccountCode?.trim() || null,
+          input.adjustmentAccountCode?.trim() || null,
+          input.createdByUserId ?? poRow.created_by_user_id ?? null,
+        ],
+      );
+
+      if (paidAmount > 0 && !input.saveAsDraft) {
+        await client.query(
+          `INSERT INTO purchase_invoice_payments
+            (id, purchase_invoice_id, company_id, amount, currency, payment_method, bank_account_code, reference_no, paid_at, notes, recorded_by_user_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10, $11)`,
+          [
+            crypto.randomUUID(),
+            invoiceId,
+            input.companyId,
+            paidAmount,
+            poRow.currency || "EGP",
+            input.paymentMethod || "bank_transfer",
+            input.bankAccountCode?.trim() || null,
+            input.paymentReferenceNo?.trim() || null,
+            issueDate,
+            input.markAsPaid
+              ? "Full payment recorded on invoice issuance"
+              : "Initial payment recorded on invoice conversion",
+            input.createdByUserId ?? null,
+          ],
+        );
+      }
+
+      await client.query(
+        `UPDATE purchase_orders
+         SET upfront_paid = $2,
+             remaining_amount = $3,
+             installments_count = $4,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [poRow.id, paidAmount, remainingAmount, installmentsCount],
+      );
+
+      await client.query("COMMIT");
+      const created = await this.findPurchaseInvoiceByPoId(poRow.id);
+      return created!;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async createPurchaseInvoice(
+    input: import("./contracts/purchasing.ts").CreateStandalonePurchaseInvoiceInput,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const subtotalAmount = Math.max(0, Number(input.subtotalAmount || 0));
+      const discountType = input.discountType === "percent" ? "percent" : "fixed";
+      const discountValue = Math.max(0, Number(input.discountValue ?? 0));
+      const discountAmount = Number(
+        (
+          discountType === "percent"
+            ? (subtotalAmount * Math.min(100, discountValue)) / 100
+            : Math.min(subtotalAmount, discountValue)
+        ).toFixed(2),
+      );
+      const taxableBase = Math.max(0, subtotalAmount - discountAmount);
+      const taxRate = Math.max(0, Math.min(100, Number(input.taxRate ?? 0)));
+      const taxAmount = Number(((taxableBase * taxRate) / 100).toFixed(2));
+      const adjustmentAmount = Number(Number(input.adjustmentAmount ?? 0).toFixed(2));
+      const totalAmount = Math.max(
+        0,
+        Number((taxableBase + taxAmount + adjustmentAmount).toFixed(2)),
+      );
+      const paidAmount = input.saveAsDraft
+        ? 0
+        : input.markAsPaid
+          ? totalAmount
+          : Math.min(totalAmount, Math.max(0, Number(input.upfrontPaid ?? 0)));
+      const remainingAmount = Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
+      const issueDate = input.issueDate || new Date().toISOString().slice(0, 10);
+      const defaultDue = (() => {
+        const d = new Date(issueDate);
+        d.setDate(d.getDate() + 30);
+        return d.toISOString().slice(0, 10);
+      })();
+      const dueDate = input.dueDate ?? defaultDue;
+      const invoiceId = crypto.randomUUID();
+      const year = issueDate.slice(0, 4);
+      const seqRes = await client.query<{ cnt: string }>(
+        `SELECT COUNT(*)::text AS cnt FROM purchase_invoices WHERE company_id = $1`,
+        [input.companyId],
+      );
+      const seq = Number(seqRes.rows[0]?.cnt || 0) + 1;
+      const invoiceNumber = `PINV-${year}-${String(seq).padStart(4, "0")}`;
+      const status = input.saveAsDraft
+        ? "draft"
+        : remainingAmount <= 0 && totalAmount > 0
+          ? "paid"
+          : paidAmount > 0
+            ? "partially_paid"
+            : "unpaid";
+
+      await client.query(
+        `INSERT INTO purchase_invoices
+          (id, company_id, branch_id, purchase_order_id, vendor_id, invoice_number,
+           vendor_invoice_ref, subject, issue_date, due_date, currency,
+           subtotal_amount, discount_type, discount_value, discount_amount,
+           tax_rate, tax_amount, adjustment_amount, adjustment_label,
+           total_amount, paid_amount, remaining_amount, payment_terms_summary,
+           status, notes, terms_and_conditions, attachment_name, attachment_data_url,
+           payable_account_code, expense_account_code, adjustment_account_code, created_by_user_id)
+         VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)`,
+        [
+          invoiceId,
+          input.companyId,
+          input.branchId ?? null,
+          input.vendorId,
+          invoiceNumber,
+          input.vendorInvoiceRef?.trim() || null,
+          input.subject?.trim() || null,
+          issueDate,
+          dueDate,
+          input.currency || "EGP",
+          subtotalAmount,
+          discountType,
+          discountValue,
+          discountAmount,
+          taxRate,
+          taxAmount,
+          adjustmentAmount,
+          input.adjustmentLabel?.trim() || null,
+          totalAmount,
+          paidAmount,
+          remainingAmount,
+          input.paymentTermsSummary?.trim() || null,
+          status,
+          input.notes?.trim() || null,
+          input.termsAndConditions?.trim() || null,
+          input.attachmentName?.trim() || null,
+          input.attachmentDataUrl || null,
+          input.payableAccountCode?.trim() || null,
+          input.expenseAccountCode?.trim() || null,
+          input.adjustmentAccountCode?.trim() || null,
+          input.createdByUserId ?? null,
+        ],
+      );
+
+      if (paidAmount > 0 && !input.saveAsDraft) {
+        await client.query(
+          `INSERT INTO purchase_invoice_payments
+            (id, purchase_invoice_id, company_id, amount, currency, payment_method, bank_account_code, reference_no, paid_at, notes, recorded_by_user_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10, $11)`,
+          [
+            crypto.randomUUID(),
+            invoiceId,
+            input.companyId,
+            paidAmount,
+            input.currency || "EGP",
+            input.paymentMethod || "bank_transfer",
+            input.bankAccountCode?.trim() || null,
+            input.paymentReferenceNo?.trim() || null,
+            issueDate,
+            input.markAsPaid
+              ? "Full payment recorded on invoice issuance"
+              : "Initial payment recorded on invoice creation",
+            input.createdByUserId ?? null,
+          ],
+        );
+      }
+
+      await client.query("COMMIT");
+      const created = await this.findPurchaseInvoiceById(invoiceId);
+      return created!;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async issuePurchaseInvoice(
+    invoiceId: string,
+    companyId: string,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord | null> {
+    const res = await this.pool.query<Record<string, unknown>>(
+      `SELECT * FROM purchase_invoices WHERE id = $1 AND company_id = $2`,
+      [invoiceId, companyId],
+    );
+    const inv = res.rows[0];
+    if (!inv) return null;
+    if (String(inv.status) !== "draft") {
+      return this.findPurchaseInvoiceById(invoiceId);
+    }
+    const total = Number(inv.total_amount || 0);
+    const paid = Number(inv.paid_amount || 0);
+    const rem = Math.max(0, Number((total - paid).toFixed(2)));
+    const nextStatus =
+      rem <= 0 && total > 0 ? "paid" : paid > 0 ? "partially_paid" : "unpaid";
+    await this.pool.query(
+      `UPDATE purchase_invoices SET status = $2, updated_at = NOW() WHERE id = $1`,
+      [invoiceId, nextStatus],
+    );
+    return this.findPurchaseInvoiceById(invoiceId);
+  }
+
+  private mapBankAccountRow(
+    row: Record<string, unknown>,
+  ): import("./contracts/banking.ts").FinanceBankAccountRecord {
+    return {
+      id: String(row.id),
+      companyId: String(row.company_id),
+      branchId: row.branch_id ? String(row.branch_id) : null,
+      accountType: row.account_type === "credit_card" ? "credit_card" : "bank",
+      accountName: String(row.account_name),
+      accountCode: row.account_code ? String(row.account_code) : null,
+      currency: String(row.currency || "EGP"),
+      accountNumber: row.account_number ? String(row.account_number) : null,
+      bankName: row.bank_name ? String(row.bank_name) : null,
+      bankIdentifierCode: row.bank_identifier_code ? String(row.bank_identifier_code) : null,
+      description: row.description ? String(row.description) : null,
+      isPrimary: Boolean(row.is_primary),
+      isActive: row.is_active !== false,
+      createdByUserId: row.created_by_user_id ? String(row.created_by_user_id) : null,
+      createdAt:
+        row.created_at instanceof Date
+          ? row.created_at.toISOString()
+          : String(row.created_at),
+      updatedAt:
+        row.updated_at instanceof Date
+          ? row.updated_at.toISOString()
+          : String(row.updated_at),
+    };
+  }
+
+  async listBankAccounts(
+    companyId: string,
+    filter?: { accountType?: "bank" | "credit_card"; activeOnly?: boolean },
+  ): Promise<import("./contracts/banking.ts").FinanceBankAccountRecord[]> {
+    const conditions = ["company_id = $1"];
+    const params: unknown[] = [companyId];
+    if (filter?.accountType) {
+      params.push(filter.accountType);
+      conditions.push(`account_type = $${params.length}`);
+    }
+    if (filter?.activeOnly) {
+      conditions.push(`is_active = TRUE`);
+    }
+    const res = await this.pool.query<Record<string, unknown>>(
+      `SELECT * FROM finance_bank_accounts WHERE ${conditions.join(" AND ")} ORDER BY is_primary DESC, created_at DESC`,
+      params,
+    );
+    return res.rows.map((r) => this.mapBankAccountRow(r));
+  }
+
+  async createBankAccount(
+    input: import("./contracts/banking.ts").CreateFinanceBankAccountInput,
+  ): Promise<import("./contracts/banking.ts").FinanceBankAccountRecord> {
+    const id = crypto.randomUUID();
+    const isPrimary = input.accountType === "bank" ? Boolean(input.isPrimary) : false;
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      if (isPrimary) {
+        await client.query(
+          `UPDATE finance_bank_accounts SET is_primary = FALSE, updated_at = NOW() WHERE company_id = $1 AND is_primary = TRUE`,
+          [input.companyId],
+        );
+      }
+      const res = await client.query<Record<string, unknown>>(
+        `INSERT INTO finance_bank_accounts (
+          id, company_id, branch_id, account_type, account_name, account_code,
+          currency, account_number, bank_name, bank_identifier_code, description,
+          is_primary, is_active, created_by_user_id
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,TRUE,$13)
+        RETURNING *`,
+        [
+          id,
+          input.companyId,
+          input.branchId ?? null,
+          input.accountType,
+          input.accountName,
+          input.accountCode ?? null,
+          input.currency,
+          input.accountType === "bank" ? (input.accountNumber ?? null) : null,
+          input.bankName ?? null,
+          input.accountType === "bank" ? (input.bankIdentifierCode ?? null) : null,
+          input.description ?? null,
+          isPrimary,
+          input.createdByUserId ?? null,
+        ],
+      );
+      await client.query("COMMIT");
+      return this.mapBankAccountRow(res.rows[0]!);
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async updateBankAccount(
+    companyId: string,
+    accountId: string,
+    input: import("./contracts/banking.ts").UpdateFinanceBankAccountInput,
+  ): Promise<import("./contracts/banking.ts").FinanceBankAccountRecord | null> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const existingRes = await client.query<Record<string, unknown>>(
+        `SELECT * FROM finance_bank_accounts WHERE id = $1 AND company_id = $2`,
+        [accountId, companyId],
+      );
+      const existing = existingRes.rows[0];
+      if (!existing) {
+        await client.query("ROLLBACK");
+        return null;
+      }
+
+      const nextType = input.accountType ?? (existing.account_type === "credit_card" ? "credit_card" : "bank");
+      const nextPrimary =
+        nextType === "credit_card"
+          ? false
+          : input.isPrimary !== undefined
+            ? Boolean(input.isPrimary)
+            : Boolean(existing.is_primary);
+
+      if (nextPrimary) {
+        await client.query(
+          `UPDATE finance_bank_accounts SET is_primary = FALSE, updated_at = NOW() WHERE company_id = $1 AND id <> $2 AND is_primary = TRUE`,
+          [companyId, accountId],
+        );
+      }
+
+      const res = await client.query<Record<string, unknown>>(
+        `UPDATE finance_bank_accounts
+         SET account_type = $3,
+             account_name = $4,
+             account_code = $5,
+             currency = $6,
+             account_number = $7,
+             bank_name = $8,
+             bank_identifier_code = $9,
+             description = $10,
+             is_primary = $11,
+             is_active = $12,
+             updated_at = NOW()
+         WHERE id = $1 AND company_id = $2
+         RETURNING *`,
+        [
+          accountId,
+          companyId,
+          nextType,
+          input.accountName ?? String(existing.account_name),
+          input.accountCode !== undefined ? input.accountCode : (existing.account_code ? String(existing.account_code) : null),
+          input.currency ?? String(existing.currency || "EGP"),
+          nextType === "bank"
+            ? (input.accountNumber !== undefined ? input.accountNumber : (existing.account_number ? String(existing.account_number) : null))
+            : null,
+          input.bankName !== undefined ? input.bankName : (existing.bank_name ? String(existing.bank_name) : null),
+          nextType === "bank"
+            ? (input.bankIdentifierCode !== undefined ? input.bankIdentifierCode : (existing.bank_identifier_code ? String(existing.bank_identifier_code) : null))
+            : null,
+          input.description !== undefined ? input.description : (existing.description ? String(existing.description) : null),
+          nextPrimary,
+          input.isActive !== undefined ? Boolean(input.isActive) : Boolean(existing.is_active !== false),
+        ],
+      );
+      await client.query("COMMIT");
+      return this.mapBankAccountRow(res.rows[0]!);
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async deleteBankAccount(companyId: string, accountId: string): Promise<boolean> {
+    const res = await this.pool.query(
+      `DELETE FROM finance_bank_accounts WHERE id = $1 AND company_id = $2`,
+      [accountId, companyId],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async getBankingOverview(
+    companyId: string,
+    options?: { days?: number; accountId?: string },
+  ): Promise<import("./contracts/banking.ts").BankingOverviewResult> {
+    const days = Math.min(365, Math.max(7, Number(options?.days ?? 30)));
+    const companyRes = await this.pool.query<{ base_currency: string | null }>(
+      `SELECT base_currency FROM companies WHERE id = $1`,
+      [companyId],
+    );
+    let currency = companyRes.rows[0]?.base_currency || "EGP";
+
+    let selectedAccountCode: string | null = null;
+    let selectedBankName: string | null = null;
+    let filterByAccount = false;
+
+    if (options?.accountId && options.accountId !== "all") {
+      const accRes = await this.pool.query<{
+        currency: string;
+        account_code: string | null;
+        bank_name: string | null;
+        account_name: string;
+      }>(
+        `SELECT currency, account_code, bank_name, account_name FROM finance_bank_accounts WHERE id = $1 AND company_id = $2`,
+        [options.accountId, companyId],
+      );
+      if (accRes.rows[0]) {
+        filterByAccount = true;
+        currency = accRes.rows[0].currency || currency;
+        selectedAccountCode = accRes.rows[0].account_code;
+        selectedBankName = accRes.rows[0].bank_name || accRes.rows[0].account_name;
+      }
+    }
+
+    const voucherRes = await this.pool.query<{
+      payment_date: string | Date;
+      voucher_type: string;
+      payment_method: string;
+      amount: string | number;
+      bank_name: string | null;
+    }>(
+      `SELECT payment_date::text AS payment_date, voucher_type, payment_method, amount, bank_name
+       FROM contract_vouchers
+       WHERE company_id = $1`,
+      [companyId],
+    );
+
+    const poPayRes = await this.pool.query<{
+      paid_at: string | Date;
+      payment_method: string;
+      paid_from_account_code: string | null;
+      amount: string | number;
+    }>(
+      `SELECT paid_at::text AS paid_at, payment_method, paid_from_account_code, amount
+       FROM purchase_invoice_payments
+       WHERE company_id = $1`,
+      [companyId],
+    );
+
+    const endDate = new Date();
+    endDate.setUTCHours(0, 0, 0, 0);
+    const startDate = new Date(endDate);
+    startDate.setUTCDate(startDate.getUTCDate() - (days - 1));
+    const startYmd = startDate.toISOString().slice(0, 10);
+
+    let baselineCash = 0;
+    let baselineBank = 0;
+    const dailyCashDelta = new Map<string, number>();
+    const dailyBankDelta = new Map<string, number>();
+
+    for (const row of voucherRes.rows) {
+      const ymd = String(row.payment_date).slice(0, 10);
+      const amt = Number(row.amount || 0);
+      const signed = row.voucher_type === "receipt" ? amt : -amt;
+      const isCash = row.payment_method === "cash";
+
+      if (filterByAccount) {
+        if (isCash) continue;
+        const bName = (row.bank_name || "").trim().toLowerCase();
+        if (!selectedBankName || !bName || !bName.includes(selectedBankName.trim().toLowerCase())) {
+          continue;
+        }
+      }
+
+      if (ymd < startYmd) {
+        if (isCash) baselineCash += signed;
+        else baselineBank += signed;
+      } else {
+        if (isCash) dailyCashDelta.set(ymd, (dailyCashDelta.get(ymd) ?? 0) + signed);
+        else dailyBankDelta.set(ymd, (dailyBankDelta.get(ymd) ?? 0) + signed);
+      }
+    }
+
+    for (const row of poPayRes.rows) {
+      const ymd = String(row.paid_at).slice(0, 10);
+      const amt = -Number(row.amount || 0);
+      const isCash =
+        row.payment_method === "cash" ||
+        Boolean(row.paid_from_account_code && row.paid_from_account_code.startsWith("110"));
+
+      if (filterByAccount) {
+        if (isCash) continue;
+        if (!selectedAccountCode || row.paid_from_account_code !== selectedAccountCode) {
+          continue;
+        }
+      }
+
+      if (ymd < startYmd) {
+        if (isCash) baselineCash += amt;
+        else baselineBank += amt;
+      } else {
+        if (isCash) dailyCashDelta.set(ymd, (dailyCashDelta.get(ymd) ?? 0) + amt);
+        else dailyBankDelta.set(ymd, (dailyBankDelta.get(ymd) ?? 0) + amt);
+      }
+    }
+
+    const series: import("./contracts/banking.ts").BankingOverviewPoint[] = [];
+    let runningCash = baselineCash;
+    let runningBank = baselineBank;
+
+    for (let i = 0; i < days; i++) {
+      const d = new Date(startDate);
+      d.setUTCDate(startDate.getUTCDate() + i);
+      const ymd = d.toISOString().slice(0, 10);
+      runningCash = Number((runningCash + (dailyCashDelta.get(ymd) ?? 0)).toFixed(2));
+      runningBank = Number((runningBank + (dailyBankDelta.get(ymd) ?? 0)).toFixed(2));
+      series.push({
+        date: ymd,
+        cashInHand: runningCash,
+        bankBalance: runningBank,
+      });
+    }
+
+    return {
+      currency,
+      cashInHand: runningCash,
+      bankBalance: runningBank,
+      days,
+      series,
+    };
+  }
+
+  private mapChartAccountRow(
+    row: Record<string, unknown>,
+  ): import("./contracts/coa.ts").FinanceChartAccountRecord {
+    return {
+      id: String(row.id),
+      companyId: String(row.company_id),
+      accountCategory: String(row.account_category) as import("./contracts/coa.ts").ChartAccountCategory,
+      accountType: String(row.account_type),
+      accountName: String(row.account_name),
+      accountCode: row.account_code ? String(row.account_code) : null,
+      parentAccountId: row.parent_account_id ? String(row.parent_account_id) : null,
+      parentAccountName: row.parent_account_name ? String(row.parent_account_name) : null,
+      description: row.description ? String(row.description) : null,
+      isSubAccount: Boolean(row.is_sub_account),
+      isWatchlist: Boolean(row.is_watchlist),
+      isSystem: Boolean(row.is_system),
+      isActive: row.is_active !== false,
+      createdByUserId: row.created_by_user_id ? String(row.created_by_user_id) : null,
+      createdAt:
+        row.created_at instanceof Date
+          ? row.created_at.toISOString()
+          : String(row.created_at),
+      updatedAt:
+        row.updated_at instanceof Date
+          ? row.updated_at.toISOString()
+          : String(row.updated_at),
+    };
+  }
+
+  async listChartAccounts(
+    companyId: string,
+    filter?: { category?: import("./contracts/coa.ts").ChartAccountCategory; activeOnly?: boolean },
+  ): Promise<import("./contracts/coa.ts").FinanceChartAccountRecord[]> {
+    const existingRows = await this.pool.query<{ account_code: string | null; account_name: string }>(
+      `SELECT account_code, account_name FROM finance_chart_of_accounts WHERE company_id = $1`,
+      [companyId],
+    );
+    const existingCodes = new Set(existingRows.rows.map((r) => r.account_code).filter(Boolean));
+    const existingNames = new Set(existingRows.rows.map((r) => r.account_name.toLowerCase()));
+
+    const starter: Array<{
+      cat: import("./contracts/coa.ts").ChartAccountCategory;
+      type: string;
+      name: string;
+      code: string;
+      sys: boolean;
+    }> = [
+      // Assets
+      { cat: "asset", type: "cash", name: "Petty Cash", code: "1101", sys: true },
+      { cat: "asset", type: "cash", name: "Undeposited Funds", code: "1105", sys: true },
+      { cat: "asset", type: "bank", name: "Main Operating Bank", code: "1110", sys: false },
+      { cat: "asset", type: "accounts_receivable", name: "Accounts Receivable", code: "1150", sys: true },
+      { cat: "asset", type: "other_current_asset", name: "Advance Tax", code: "1210", sys: true },
+      { cat: "asset", type: "other_current_asset", name: "Prepaid Expenses", code: "1220", sys: false },
+      { cat: "asset", type: "other_current_asset", name: "Employee Advance", code: "1230", sys: true },
+      { cat: "asset", type: "stock", name: "Inventory Asset", code: "1400", sys: true },
+      { cat: "asset", type: "fixed_asset", name: "Fleet Vehicles (Fixed Asset)", code: "1510", sys: true },
+      { cat: "asset", type: "fixed_asset", name: "Furniture and Equipment", code: "1520", sys: false },
+      // Liabilities
+      { cat: "liability", type: "accounts_payable", name: "Accounts Payable (Vendors)", code: "2110", sys: true },
+      { cat: "liability", type: "other_current_liability", name: "Tax Payable", code: "2130", sys: true },
+      { cat: "liability", type: "other_current_liability", name: "Employee Reimbursements", code: "2140", sys: true },
+      { cat: "liability", type: "other_current_liability", name: "Unearned Revenue", code: "2150", sys: true },
+      { cat: "liability", type: "other_current_liability", name: "Opening Balance Adjustments", code: "2190", sys: true },
+      // Equity
+      { cat: "equity", type: "equity", name: "Owner's Equity", code: "3100", sys: true },
+      { cat: "equity", type: "equity", name: "Retained Earnings", code: "3200", sys: true },
+      { cat: "equity", type: "equity", name: "Drawings", code: "3300", sys: true },
+      { cat: "equity", type: "equity", name: "Opening Balance Offset", code: "3900", sys: true },
+      // Income
+      { cat: "income", type: "income", name: "Rental Revenue", code: "4100", sys: true },
+      { cat: "income", type: "income", name: "General Income", code: "4110", sys: true },
+      { cat: "income", type: "income", name: "Late Fee Income", code: "4120", sys: true },
+      { cat: "income", type: "income", name: "Other Charges", code: "4130", sys: true },
+      { cat: "income", type: "income", name: "Discount", code: "4190", sys: true },
+      { cat: "income", type: "other_income", name: "Purchase Discounts & Rebates", code: "4290", sys: false },
+      // Expenses
+      { cat: "expense", type: "cost_of_goods_sold", name: "Vehicle Purchases", code: "5110", sys: true },
+      { cat: "expense", type: "expense", name: "Fleet Operating & Maintenance", code: "5120", sys: false },
+      { cat: "expense", type: "expense", name: "Repairs and Maintenance", code: "5125", sys: false },
+      { cat: "expense", type: "expense", name: "Automobile Expense", code: "5130", sys: false },
+      { cat: "expense", type: "expense", name: "Licensing & Insurance Fees", code: "5210", sys: false },
+      { cat: "expense", type: "other_expense", name: "Admin, Freight & Adjustments", code: "5290", sys: false },
+      { cat: "expense", type: "expense", name: "Salaries and Employee Wages", code: "5310", sys: false },
+      { cat: "expense", type: "expense", name: "Rent Expense", code: "5320", sys: false },
+      { cat: "expense", type: "expense", name: "Office Supplies", code: "5330", sys: false },
+      { cat: "expense", type: "expense", name: "Advertising And Marketing", code: "5340", sys: false },
+      { cat: "expense", type: "expense", name: "Bank Fees and Charges", code: "5410", sys: true },
+      { cat: "expense", type: "expense", name: "Depreciation Expense", code: "5420", sys: false },
+      { cat: "expense", type: "expense", name: "Bad Debt", code: "5430", sys: true },
+      { cat: "expense", type: "other_expense", name: "Exchange Gain or Loss", code: "5490", sys: true },
+    ];
+
+    if (existingRows.rows.length === 0) {
+      for (const s of starter) {
+        await this.pool.query(
+          `INSERT INTO finance_chart_of_accounts (
+            id, company_id, account_category, account_type, account_name, account_code, is_system, is_active
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE)`,
+          [crypto.randomUUID(), companyId, s.cat, s.type, s.name, s.code, s.sys],
+        );
+      }
+    } else {
+      for (const s of starter) {
+        if (!existingCodes.has(s.code) && !existingNames.has(s.name.toLowerCase())) {
+          await this.pool.query(
+            `INSERT INTO finance_chart_of_accounts (
+              id, company_id, account_category, account_type, account_name, account_code, is_system, is_active
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE)`,
+            [crypto.randomUUID(), companyId, s.cat, s.type, s.name, s.code, s.sys],
+          );
+        }
+      }
+    }
+
+    const conditions = ["c.company_id = $1"];
+    const params: unknown[] = [companyId];
+    if (filter?.category) {
+      params.push(filter.category);
+      conditions.push(`c.account_category = $${params.length}`);
+    }
+    if (filter?.activeOnly) {
+      conditions.push(`c.is_active = TRUE`);
+    }
+
+    const res = await this.pool.query<Record<string, unknown>>(
+      `SELECT c.*, p.account_name AS parent_account_name
+       FROM finance_chart_of_accounts c
+       LEFT JOIN finance_chart_of_accounts p ON p.id = c.parent_account_id
+       WHERE ${conditions.join(" AND ")}
+       ORDER BY
+         CASE c.account_category
+           WHEN 'asset' THEN 1
+           WHEN 'liability' THEN 2
+           WHEN 'equity' THEN 3
+           WHEN 'income' THEN 4
+           WHEN 'expense' THEN 5
+           ELSE 6
+         END,
+         COALESCE(c.account_code, ''),
+         c.account_name`,
+      params,
+    );
+    return res.rows.map((r) => this.mapChartAccountRow(r));
+  }
+
+  async createChartAccount(
+    input: import("./contracts/coa.ts").CreateFinanceChartAccountInput,
+  ): Promise<import("./contracts/coa.ts").FinanceChartAccountRecord> {
+    const id = crypto.randomUUID();
+    const isSub = Boolean(input.isSubAccount && input.parentAccountId);
+    await this.pool.query(
+      `INSERT INTO finance_chart_of_accounts (
+        id, company_id, account_category, account_type, account_name, account_code,
+        parent_account_id, description, is_sub_account, is_watchlist, is_system, is_active, created_by_user_id
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,TRUE,$11)`,
+      [
+        id,
+        input.companyId,
+        input.accountCategory,
+        input.accountType,
+        input.accountName,
+        input.accountCode ?? null,
+        isSub ? (input.parentAccountId ?? null) : null,
+        input.description ?? null,
+        isSub,
+        Boolean(input.isWatchlist),
+        input.createdByUserId ?? null,
+      ],
+    );
+    const res = await this.pool.query<Record<string, unknown>>(
+      `SELECT c.*, p.account_name AS parent_account_name
+       FROM finance_chart_of_accounts c
+       LEFT JOIN finance_chart_of_accounts p ON p.id = c.parent_account_id
+       WHERE c.id = $1`,
+      [id],
+    );
+    return this.mapChartAccountRow(res.rows[0]!);
+  }
+
+  async updateChartAccount(
+    companyId: string,
+    accountId: string,
+    input: import("./contracts/coa.ts").UpdateFinanceChartAccountInput,
+  ): Promise<import("./contracts/coa.ts").FinanceChartAccountRecord | null> {
+    const existingRes = await this.pool.query<Record<string, unknown>>(
+      `SELECT * FROM finance_chart_of_accounts WHERE id = $1 AND company_id = $2`,
+      [accountId, companyId],
+    );
+    const existing = existingRes.rows[0];
+    if (!existing) return null;
+
+    const nextIsSub =
+      input.isSubAccount !== undefined ? Boolean(input.isSubAccount) : Boolean(existing.is_sub_account);
+    const nextParentId = nextIsSub
+      ? (input.parentAccountId !== undefined
+          ? input.parentAccountId
+          : existing.parent_account_id
+            ? String(existing.parent_account_id)
+            : null)
+      : null;
+
+    await this.pool.query(
+      `UPDATE finance_chart_of_accounts
+       SET account_category = $3,
+           account_type = $4,
+           account_name = $5,
+           account_code = $6,
+           parent_account_id = $7,
+           description = $8,
+           is_sub_account = $9,
+           is_watchlist = $10,
+           is_active = $11,
+           updated_at = NOW()
+       WHERE id = $1 AND company_id = $2`,
+      [
+        accountId,
+        companyId,
+        input.accountCategory ?? String(existing.account_category),
+        input.accountType ?? String(existing.account_type),
+        input.accountName ?? String(existing.account_name),
+        input.accountCode !== undefined
+          ? input.accountCode
+          : existing.account_code
+            ? String(existing.account_code)
+            : null,
+        nextParentId,
+        input.description !== undefined
+          ? input.description
+          : existing.description
+            ? String(existing.description)
+            : null,
+        Boolean(nextIsSub && nextParentId),
+        input.isWatchlist !== undefined ? Boolean(input.isWatchlist) : Boolean(existing.is_watchlist),
+        input.isActive !== undefined ? Boolean(input.isActive) : Boolean(existing.is_active !== false),
+      ],
+    );
+
+    const res = await this.pool.query<Record<string, unknown>>(
+      `SELECT c.*, p.account_name AS parent_account_name
+       FROM finance_chart_of_accounts c
+       LEFT JOIN finance_chart_of_accounts p ON p.id = c.parent_account_id
+       WHERE c.id = $1`,
+      [accountId],
+    );
+    return this.mapChartAccountRow(res.rows[0]!);
+  }
+
+  async deleteChartAccount(companyId: string, accountId: string): Promise<boolean> {
+    const res = await this.pool.query(
+      `DELETE FROM finance_chart_of_accounts WHERE id = $1 AND company_id = $2 AND is_system = FALSE`,
+      [accountId, companyId],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  async getChartAccountDetail(
+    companyId: string,
+    accountId: string,
+  ): Promise<import("./contracts/coa.ts").ChartAccountDetailResult | null> {
+    const accRes = await this.pool.query<Record<string, unknown>>(
+      `SELECT c.*, p.account_name AS parent_account_name
+       FROM finance_chart_of_accounts c
+       LEFT JOIN finance_chart_of_accounts p ON p.id = c.parent_account_id
+       WHERE c.id = $1 AND c.company_id = $2`,
+      [accountId, companyId],
+    );
+    const accRow = accRes.rows[0];
+    if (!accRow) return null;
+    const account = this.mapChartAccountRow(accRow);
+
+    const companyRes = await this.pool.query<{ base_currency: string | null }>(
+      `SELECT base_currency FROM companies WHERE id = $1`,
+      [companyId],
+    );
+    const baseCurrency = companyRes.rows[0]?.base_currency || "EGP";
+
+    const transactions: import("./contracts/coa.ts").ChartAccountTransactionRecord[] = [];
+    const code = account.accountCode?.trim() || "";
+
+    if (code) {
+      const invRes = await this.pool.query<{
+        id: string;
+        invoice_number: string;
+        issue_date: string | Date;
+        currency: string;
+        total_amount: string | number;
+        adjustment_amount: string | number;
+        status: string;
+        subject: string | null;
+        vendor_name: string | null;
+        expense_account_code: string | null;
+        payable_account_code: string | null;
+        adjustment_account_code: string | null;
+      }>(
+        `SELECT pi.id, pi.invoice_number, pi.issue_date::text AS issue_date, pi.currency,
+                pi.total_amount, pi.adjustment_amount, pi.status, pi.subject,
+                v.name AS vendor_name,
+                pi.expense_account_code, pi.payable_account_code, pi.adjustment_account_code
+         FROM purchase_invoices pi
+         LEFT JOIN vendors v ON v.id = pi.vendor_id
+         WHERE pi.company_id = $1
+           AND (
+             pi.expense_account_code = $2
+             OR pi.payable_account_code = $2
+             OR pi.adjustment_account_code = $2
+           )
+         ORDER BY pi.issue_date DESC, pi.created_at DESC`,
+        [companyId, code],
+      );
+
+      for (const inv of invRes.rows) {
+        const ymd = String(inv.issue_date).slice(0, 10);
+        const total = Number(inv.total_amount || 0);
+        const adj = Number(inv.adjustment_amount || 0);
+        const baseExp = Math.max(0, Number((total - adj).toFixed(2)));
+        const cur = inv.currency || baseCurrency;
+
+        if (inv.expense_account_code === code && baseExp > 0) {
+          transactions.push({
+            id: `${inv.id}-exp`,
+            date: ymd,
+            entryType: "purchase_invoice",
+            referenceNumber: inv.invoice_number,
+            partyName: inv.vendor_name,
+            description: inv.subject,
+            debit: baseExp,
+            credit: 0,
+            currency: cur,
+            status: inv.status,
+          });
+        }
+        if (inv.payable_account_code === code && total > 0) {
+          transactions.push({
+            id: `${inv.id}-pay`,
+            date: ymd,
+            entryType: "invoice_payable",
+            referenceNumber: inv.invoice_number,
+            partyName: inv.vendor_name,
+            description: inv.subject,
+            debit: 0,
+            credit: total,
+            currency: cur,
+            status: inv.status,
+          });
+        }
+        if (inv.adjustment_account_code === code && adj !== 0) {
+          transactions.push({
+            id: `${inv.id}-adj`,
+            date: ymd,
+            entryType: "invoice_adjustment",
+            referenceNumber: inv.invoice_number,
+            partyName: inv.vendor_name,
+            description: inv.subject,
+            debit: adj > 0 ? adj : 0,
+            credit: adj < 0 ? Math.abs(adj) : 0,
+            currency: cur,
+            status: inv.status,
+          });
+        }
+      }
+
+      const payRes = await this.pool.query<{
+        id: string;
+        paid_at: string | Date;
+        amount: string | number;
+        currency: string;
+        payment_method: string;
+        reference_no: string | null;
+        paid_from_account_code: string | null;
+        invoice_number: string;
+        vendor_name: string | null;
+        payable_account_code: string | null;
+      }>(
+        `SELECT pip.id, pip.paid_at::text AS paid_at, pip.amount, pip.currency,
+                pip.payment_method, pip.reference_no, pip.paid_from_account_code,
+                pi.invoice_number, v.name AS vendor_name, pi.payable_account_code
+         FROM purchase_invoice_payments pip
+         JOIN purchase_invoices pi ON pi.id = pip.purchase_invoice_id
+         LEFT JOIN vendors v ON v.id = pi.vendor_id
+         WHERE pip.company_id = $1
+           AND (
+             pip.paid_from_account_code = $2
+             OR pi.payable_account_code = $2
+             OR ($2 = '1101' AND pip.payment_method = 'cash' AND pip.paid_from_account_code IS NULL)
+           )
+         ORDER BY pip.paid_at DESC, pip.created_at DESC`,
+        [companyId, code],
+      );
+
+      for (const p of payRes.rows) {
+        const ymd = String(p.paid_at).slice(0, 10);
+        const amt = Number(p.amount || 0);
+        const cur = p.currency || baseCurrency;
+        const isPaidFrom =
+          p.paid_from_account_code === code ||
+          (code === "1101" && p.payment_method === "cash" && !p.paid_from_account_code);
+
+        if (isPaidFrom && amt > 0) {
+          transactions.push({
+            id: `${p.id}-out`,
+            date: ymd,
+            entryType: "invoice_payment",
+            referenceNumber: p.reference_no || p.invoice_number,
+            partyName: p.vendor_name,
+            description: `${p.invoice_number} (${p.payment_method})`,
+            debit: 0,
+            credit: amt,
+            currency: cur,
+            status: "paid",
+          });
+        }
+        if (p.payable_account_code === code && amt > 0) {
+          transactions.push({
+            id: `${p.id}-settle`,
+            date: ymd,
+            entryType: "invoice_payment",
+            referenceNumber: p.reference_no || p.invoice_number,
+            partyName: p.vendor_name,
+            description: `${p.invoice_number} (${p.payment_method})`,
+            debit: amt,
+            credit: 0,
+            currency: cur,
+            status: "paid",
+          });
+        }
+      }
+    }
+
+    transactions.sort((a, b) => b.date.localeCompare(a.date));
+
+    const totalDebit = Number(
+      transactions.reduce((sum, t) => sum + t.debit, 0).toFixed(2),
+    );
+    const totalCredit = Number(
+      transactions.reduce((sum, t) => sum + t.credit, 0).toFixed(2),
+    );
+
+    const net =
+      account.accountCategory === "asset" || account.accountCategory === "expense"
+        ? Number((totalDebit - totalCredit).toFixed(2))
+        : Number((totalCredit - totalDebit).toFixed(2));
+    const balanceSide: "Dr" | "Cr" =
+      account.accountCategory === "asset" || account.accountCategory === "expense"
+        ? net >= 0
+          ? "Dr"
+          : "Cr"
+        : net >= 0
+          ? "Cr"
+          : "Dr";
+
+    return {
+      account,
+      currency: baseCurrency,
+      closingBalance: Math.abs(net),
+      balanceSide,
+      totalDebit,
+      totalCredit,
+      transactions,
+    };
   }
 
   async updatePurchaseOrderStatus(
@@ -1607,6 +3014,19 @@ export class PostgresAuthDataStore implements AuthDataStore {
            updated_at = NOW()
        WHERE id = $1`,
       [poId, status, approvedByUserId ?? null],
+    );
+    await this.pool.query(
+      `UPDATE purchase_invoices
+       SET status = CASE
+             WHEN $2::text = 'cancelled' THEN 'cancelled'
+             WHEN $2::text IN ('draft', 'pending_approval') THEN 'pending_approval'
+             WHEN remaining_amount <= 0 AND total_amount > 0 THEN 'paid'
+             WHEN paid_amount > 0 THEN 'partially_paid'
+             ELSE 'unpaid'
+           END,
+           updated_at = NOW()
+       WHERE purchase_order_id = $1`,
+      [poId, status],
     );
     return this.findPurchaseOrderById(poId);
   }
@@ -1744,15 +3164,22 @@ export class PostgresAuthDataStore implements AuthDataStore {
             }
           : undefined;
 
-      // Create vehicle with a unique 4-digit sequential Asset ID (0001...)
+      // Inherit the pre-assigned Asset ID from the PO Variant item (or allocate next sequential ID if missing)
       const vehicleId = crypto.randomUUID();
-      const maxAssetRes = await client.query<{ max_seq: number }>(
-        `SELECT COALESCE(MAX(CAST(SUBSTRING(asset_code FROM '^(?:VEH-)?([0-9]+)$') AS INTEGER)), 0) AS max_seq
-         FROM fleet_vehicles WHERE company_id = $1`,
-        [poRow.company_id],
-      );
-      const nextSeq = Number(maxAssetRes.rows[0]?.max_seq ?? 0) + 1;
-      const assetCode = String(nextSeq).padStart(4, "0");
+      let assetCode = itemRow.asset_code?.trim() || "";
+      if (assetCode) {
+        const collisionRes = await client.query<{ id: string }>(
+          `SELECT id FROM fleet_vehicles WHERE company_id = $1 AND asset_code = $2 LIMIT 1`,
+          [poRow.company_id, assetCode],
+        );
+        if (collisionRes.rows.length > 0) {
+          assetCode = "";
+        }
+      }
+      if (!assetCode) {
+        const nextSeq = (await this.getMaxCompanyAssetSeq(client, poRow.company_id)) + 1;
+        assetCode = String(nextSeq).padStart(4, "0");
+      }
       const vehicleRes = await client.query<DbFleetVehicleRow>(
         `INSERT INTO fleet_vehicles
           (id, asset_code, company_id, branch_id, variant_id, purchase_order_id, vin, license_plate,
@@ -1883,12 +3310,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
     const id = input.id ?? crypto.randomUUID();
     let assetCode = input.assetCode?.trim() || "";
     if (!assetCode) {
-      const maxAssetRes = await this.pool.query<{ max_seq: number }>(
-        `SELECT COALESCE(MAX(CAST(SUBSTRING(asset_code FROM '^(?:VEH-)?([0-9]+)$') AS INTEGER)), 0) AS max_seq
-         FROM fleet_vehicles WHERE company_id = $1`,
-        [input.companyId],
-      );
-      const nextSeq = Number(maxAssetRes.rows[0]?.max_seq ?? 0) + 1;
+      const nextSeq = (await this.getMaxCompanyAssetSeq(this.pool, input.companyId)) + 1;
       assetCode = String(nextSeq).padStart(4, "0");
     }
     const hasExplicitPricing =

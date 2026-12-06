@@ -8,6 +8,9 @@ import { useAppDispatch } from "@/store/hooks";
 import { navigateToWorkspacePage, setSelectedBranchId, setCommandPaletteOpen, type WorkspaceSectionId } from "@/store/slices/workspaceSlice";
 function PanelLoading() { return <div role="status" className="animate-pulse space-y-4" aria-label="Loading"><div className="h-8 w-48 rounded bg-revix-surface" /><div className="h-64 rounded-xl bg-revix-surface" /></div>; }
 const PriceListPanel = dynamic(() => import("@/components/fleet/PriceListPanel").then((module) => module.PriceListPanel), { loading: PanelLoading });
+const FinanceInvoicesPanel = dynamic(() => import("@/components/finance/FinanceInvoicesPanel").then((module) => module.FinanceInvoicesPanel), { loading: PanelLoading });
+const FinanceBankingPanel = dynamic(() => import("@/components/finance/FinanceBankingPanel").then((module) => module.FinanceBankingPanel), { loading: PanelLoading });
+const FinanceChartOfAccountsPanel = dynamic(() => import("@/components/finance/FinanceChartOfAccountsPanel").then((module) => module.FinanceChartOfAccountsPanel), { loading: PanelLoading });
 const AccountSecurityPanel = dynamic(() => import("@/components/workspace/AccountSecurityPanel").then((module) => module.AccountSecurityPanel), { loading: PanelLoading });
 const CompanyNetworkPanel = dynamic(() => import("@/components/workspace/CompanyNetworkPanel").then((module) => module.CompanyNetworkPanel), { loading: PanelLoading });
 const PartnerIntegrationsPanel = dynamic(() => import("@/components/workspace/PartnerIntegrationsPanel").then((module) => module.PartnerIntegrationsPanel), { loading: PanelLoading });
@@ -81,6 +84,12 @@ export function WorkspacePageContent({ isRtl, activeSection, activeSubPage, canA
             company?.operatingMode === "network_main" &&
             company ? (
             <PartnerIntegrationsPanel isRtl={isRtl} company={company} />
+          ) : activeSection === "finance" && activeSubPage === "invoices" ? (
+            <FinanceInvoicesPanel isRtl={isRtl} />
+          ) : activeSection === "finance" && activeSubPage === "banking" ? (
+            <FinanceBankingPanel isRtl={isRtl} baseCurrency={activeBranch?.currencyCode || company?.baseCurrency} />
+          ) : activeSection === "finance" && activeSubPage === "chart-of-accounts" ? (
+            <FinanceChartOfAccountsPanel isRtl={isRtl} />
           ) : activeSection === "fleet" && activeSubPage === "variants" ? (
             <VehicleVariantsPanel
               isRtl={isRtl}

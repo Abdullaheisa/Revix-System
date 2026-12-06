@@ -103,7 +103,11 @@ export function WorkspaceStudioShell({
         (activeSubPage === "purchase-orders" && /^\/workspace\/fleet\/purchase-orders\/[^/]+/.test(currentResourcePath)) ||
         (activeSubPage === "vendors" && /^\/workspace\/fleet\/vendors\/[^/]+/.test(currentResourcePath)) ||
         (activeSubPage === "insurance-companies" && /^\/workspace\/fleet\/insurance-companies\/[^/]+/.test(currentResourcePath)));
-    if (isFleetResourceDetail) return;
+    const isFinanceResourceDetail =
+      activeSection === "finance" &&
+      activeSubPage === "chart-of-accounts" &&
+      /^\/workspace\/finance\/chart-of-accounts\/[^/]+/.test(currentResourcePath);
+    if (isFleetResourceDetail || isFinanceResourceDetail) return;
 
     const routeKey = `${activeSection}/${activeSubPage}`;
     const targetHref = buildWorkspaceHref(activeSection, activeSubPage);

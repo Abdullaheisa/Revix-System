@@ -421,14 +421,50 @@ export const WORKSPACE_NAVIGATION_SECTIONS: readonly WorkspaceSectionConfig[] =
     {
       id: "finance",
       icon: "wallet",
-      titleEn: "Finance & Approvals",
-      titleAr: "المالية والاعتمادات",
+      titleEn: "Finance",
+      titleAr: "المالية",
       altShortcut: "Alt+5",
       groups: [
         {
-          groupTitleEn: "APPROVALS & OBLIGATIONS",
-          groupTitleAr: "الاعتمادات والالتزامات",
+          groupTitleEn: "FINANCE",
+          groupTitleAr: "المالية",
           items: [
+            {
+              id: "invoices",
+              titleEn: "Invoices",
+              titleAr: "الفواتير",
+              descEn:
+                "All invoices, vendor payables, purchase order billing, and payment records.",
+              descAr:
+                "إدارة جميع الفواتير، مستحقات الموردين، فواتير أوامر الشراء، وسجل الدفعات المالية.",
+              shortcut: "G I",
+              keyCode: "i",
+              isReady: true,
+            },
+            {
+              id: "banking",
+              titleEn: "Banking",
+              titleAr: "الخدمات المصرفية",
+              descEn:
+                "Manage bank accounts, corporate credit cards, and primary treasury accounts.",
+              descAr:
+                "إدارة الحسابات البنكية وبطاقات الائتمان والحساب الرئيسي للشركة.",
+              shortcut: "G B",
+              keyCode: "b",
+              isReady: true,
+            },
+            {
+              id: "chart-of-accounts",
+              titleEn: "Chart of Accounts",
+              titleAr: "دليل الحسابات",
+              descEn:
+                "Manage active accounts across Assets, Liabilities, Equity, Income, and Expenses.",
+              descAr:
+                "إدارة شجرة الحسابات المالية (الأصول، الالتزامات، حقوق الملكية، الإيرادات، المصروفات).",
+              shortcut: "G C",
+              keyCode: "c",
+              isReady: true,
+            },
             {
               id: "approvals",
               titleEn: "Finance Manager Approvals",

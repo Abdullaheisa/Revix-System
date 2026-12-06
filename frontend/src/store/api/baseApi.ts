@@ -75,6 +75,8 @@ export const baseApi = createApi({
     "VehicleVariant",
     "Vendor",
     "PurchaseOrder",
+    "BankAccount",
+    "ChartAccount",
     "VehiclePhoto",
     "RentalInclusion",
     "Customer",

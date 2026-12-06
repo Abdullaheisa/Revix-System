@@ -79,7 +79,7 @@ export function createApp(options: {
   });
 
   const networkService = new NetworkService(store, emailAdapter);
-  const fleetService = new FleetService(store);
+  const fleetService = new FleetService(store, emailAdapter);
   const workspaceService = new WorkspaceService(store, teamService);
 
   app.get("/api/v1/health", (_req, res) => {

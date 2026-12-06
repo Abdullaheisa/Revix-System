@@ -67,6 +67,22 @@ export interface PartnerBookingNotificationEmailPayload {
   isMainCompanyCopy?: boolean;
 }
 
+export interface PurchaseInvoiceEmailPayload {
+  toEmail: string | string[];
+  vendorName: string;
+  companyName: string;
+  invoiceNumber: string;
+  totalAmount: number;
+  remainingAmount: number;
+  currency: string;
+  dueDate?: string | null;
+  invoiceUrl: string;
+  customMessage?: string | null;
+  pdfBase64: string;
+  pdfFilename: string;
+  locale: "en" | "ar";
+}
+
 export interface EmailDeliveryAdapter {
   sendVerificationEmail(payload: VerificationEmailPayload): Promise<void>;
   sendPasswordResetEmail(payload: PasswordResetEmailPayload): Promise<void>;
@@ -78,6 +94,9 @@ export interface EmailDeliveryAdapter {
   ): Promise<void>;
   sendPartnerBookingNotificationEmail?(
     payload: PartnerBookingNotificationEmailPayload,
+  ): Promise<void>;
+  sendPurchaseInvoiceEmail?(
+    payload: PurchaseInvoiceEmailPayload,
   ): Promise<void>;
 }
 
@@ -222,6 +241,22 @@ export class DevConsoleEmailDeliveryAdapter extends InMemoryEmailDeliveryAdapter
           : `New booking ${payload.bookingReference} (${payload.localCompanyName}) - ${payload.partnerName}`,
       actionUrl: link,
       extra: `Owner: ${ownerTag} | Vehicle: ${payload.vehicleName} | Dates: ${payload.pickupDate} -> ${payload.returnDate} | Total: ${payload.totalAmount} ${payload.currency} | Customer: ${payload.customerName} (${payload.customerPhone})`,
+    });
+  }
+
+  async sendPurchaseInvoiceEmail(
+    payload: PurchaseInvoiceEmailPayload,
+  ): Promise<void> {
+    const toList = Array.isArray(payload.toEmail)
+      ? payload.toEmail.join(", ")
+      : payload.toEmail;
+    this.logBox({
+      title: `Purchase Invoice (${payload.invoiceNumber})`,
+      to: toList,
+      recipient: payload.vendorName,
+      subject: `Purchase Invoice #${payload.invoiceNumber} — ${payload.companyName}`,
+      actionUrl: payload.invoiceUrl,
+      extra: `PDF: ${payload.pdfFilename} | Total: ${payload.totalAmount} ${payload.currency} | Balance Due: ${payload.remainingAmount} ${payload.currency}`,
     });
   }
 
@@ -523,26 +558,96 @@ export class NodemailerEmailDeliveryAdapter implements EmailDeliveryAdapter {
     await this.deliver({ to: payload.toEmail, subject, html, text });
   }
 
+  async sendPurchaseInvoiceEmail(
+    payload: PurchaseInvoiceEmailPayload,
+  ): Promise<void> {
+    const isAr = payload.locale === "ar";
+    const subject = isAr
+      ? `فاتورة رقم ${payload.invoiceNumber} — ${payload.companyName}`
+      : `Purchase Invoice #${payload.invoiceNumber} — ${payload.companyName}`;
+    const totalFmt = `${Number(payload.totalAmount).toLocaleString()} ${payload.currency}`;
+    const remFmt = `${Number(payload.remainingAmount).toLocaleString()} ${payload.currency}`;
+    const html = this.buildEmailTemplate({
+      locale: payload.locale,
+      preheader: subject,
+      title: isAr
+        ? `فاتورة #${payload.invoiceNumber}`
+        : `Invoice #${payload.invoiceNumber}`,
+      greeting: isAr
+        ? `السادة / <bdi>${payload.vendorName}</bdi>`
+        : `Dear <bdi>${payload.vendorName}</bdi>,`,
+      bodyHtml: isAr
+        ? `<p>مرفق طيه نسخة PDF من الفاتورة رقم <strong>${payload.invoiceNumber}</strong> الصادرة من <strong><bdi>${payload.companyName}</bdi></strong>.</p>
+           <table style="width:100%;border-collapse:collapse;margin:12px 0;font-size:13px;">
+             <tr><td style="padding:6px 0;color:#64748b;">الإجمالي:</td><td style="padding:6px 0;font-weight:700;text-align:left;" dir="ltr">${totalFmt}</td></tr>
+             <tr><td style="padding:6px 0;color:#64748b;">المتبقي المستحق:</td><td style="padding:6px 0;font-weight:700;color:#b45309;text-align:left;" dir="ltr">${remFmt}</td></tr>
+             ${payload.dueDate ? `<tr><td style="padding:6px 0;color:#64748b;">تاريخ الاستحقاق:</td><td style="padding:6px 0;font-weight:600;text-align:left;" dir="ltr">${payload.dueDate}</td></tr>` : ""}
+           </table>
+           ${payload.customMessage ? `<p style="padding:10px;background:#f8fafc;border-right:3px solid #0f766e;">${payload.customMessage.replace(/\n/g, "<br/>")}</p>` : ""}`
+        : `<p>Please find attached the PDF copy of Invoice <strong>#${payload.invoiceNumber}</strong> from <strong><bdi>${payload.companyName}</bdi></strong>.</p>
+           <table style="width:100%;border-collapse:collapse;margin:12px 0;font-size:13px;">
+             <tr><td style="padding:6px 0;color:#64748b;">Total Amount:</td><td style="padding:6px 0;font-weight:700;text-align:right;">${totalFmt}</td></tr>
+             <tr><td style="padding:6px 0;color:#64748b;">Balance Due:</td><td style="padding:6px 0;font-weight:700;color:#b45309;text-align:right;">${remFmt}</td></tr>
+             ${payload.dueDate ? `<tr><td style="padding:6px 0;color:#64748b;">Due Date:</td><td style="padding:6px 0;font-weight:600;text-align:right;">${payload.dueDate}</td></tr>` : ""}
+           </table>
+           ${payload.customMessage ? `<p style="padding:10px;background:#f8fafc;border-left:3px solid #0f766e;">${payload.customMessage.replace(/\n/g, "<br/>")}</p>` : ""}`,
+      buttonText: "",
+      buttonUrl: "",
+      expiryNote: isAr
+        ? `مرفق ملف الفاتورة: ${payload.pdfFilename}`
+        : `Attached PDF: ${payload.pdfFilename}`,
+    });
+    const text = [
+      `Purchase Invoice #${payload.invoiceNumber} — ${payload.companyName}`,
+      `Total: ${totalFmt} | Balance Due: ${remFmt}`,
+      payload.customMessage || "",
+      payload.invoiceUrl,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    await this.deliver({
+      to: payload.toEmail,
+      subject,
+      html,
+      text,
+      attachments: [
+        {
+          filename: payload.pdfFilename,
+          content: Buffer.from(payload.pdfBase64, "base64"),
+          contentType: "application/pdf",
+        },
+      ],
+    });
+  }
+
   private async deliver(options: {
-    to: string;
+    to: string | string[];
     subject: string;
     html: string;
     text: string;
+    attachments?: Array<{
+      filename: string;
+      content: Buffer;
+      contentType?: string;
+    }>;
   }): Promise<void> {
+    const toStr = Array.isArray(options.to) ? options.to.join(", ") : options.to;
     try {
       const info = await this.transporter.sendMail({
         from: this.config.from,
-        to: options.to,
+        to: toStr,
         subject: options.subject,
         text: options.text,
         html: options.html,
+        attachments: options.attachments,
       });
       console.log(
-        `[Revix Email] Sent email "${options.subject}" to ${options.to} via SMTP (Message ID: ${info.messageId})`,
+        `[Revix Email] Sent email "${options.subject}" to ${toStr} via SMTP (Message ID: ${info.messageId})`,
       );
     } catch (err) {
       console.error(
-        `[Revix Email] Failed to send email to ${options.to} via SMTP:`,
+        `[Revix Email] Failed to send email to ${toStr} via SMTP:`,
         err,
       );
       // Fallback log to console so developers are never blocked

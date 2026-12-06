@@ -24,6 +24,7 @@ import type {
   VendorRecord,
 } from "../../db/store.ts";
 import type { TenantActor } from "../team/teamService.ts";
+import type { EmailDeliveryAdapter } from "../auth/emailDelivery.ts";
 
 export class FleetServiceError extends Error {
   public readonly status: number;
@@ -51,9 +52,11 @@ export interface FleetMetrics {
 
 export class FleetService {
   private readonly store: AuthDataStore;
+  private readonly emailAdapter?: EmailDeliveryAdapter;
 
-  constructor(store: AuthDataStore) {
+  constructor(store: AuthDataStore, emailAdapter?: EmailDeliveryAdapter) {
     this.store = store;
+    this.emailAdapter = emailAdapter;
   }
 
   // ============================================================================
@@ -571,6 +574,251 @@ export class FleetService {
     ]);
 
     return result;
+  }
+
+  async listPurchaseInvoices(
+    actor: TenantActor,
+    filter?: { branchId?: string; vendorId?: string; status?: string },
+  ) {
+    const all = await this.store.listPurchaseInvoices(actor.company.id, filter);
+    if (actor.role.scopeType === "assigned_branches") {
+      return all.filter((inv) => inv.branchId != null && actor.branchIds.includes(inv.branchId));
+    }
+    return all;
+  }
+
+  async recordPurchaseInvoicePayment(
+    actor: TenantActor,
+    invoiceId: string,
+    input: {
+      amount: number;
+      paymentMethod?: string;
+      bankAccountCode?: string | null;
+      referenceNo?: string | null;
+      paidAt?: string;
+      notes?: string | null;
+    },
+  ) {
+    const updated = await this.store.recordPurchaseInvoicePayment({
+      invoiceId,
+      companyId: actor.company.id,
+      amount: input.amount,
+      paymentMethod: input.paymentMethod,
+      bankAccountCode: input.bankAccountCode,
+      referenceNo: input.referenceNo,
+      paidAt: input.paidAt,
+      notes: input.notes,
+      recordedByUserId: actor.user.id,
+    });
+    if (!updated) {
+      throw new FleetServiceError(404, "INVOICE_NOT_FOUND", "Purchase invoice not found.");
+    }
+    return updated;
+  }
+
+  async issuePurchaseInvoice(actor: TenantActor, invoiceId: string) {
+    const updated = await this.store.issuePurchaseInvoice(
+      invoiceId,
+      actor.company.id,
+    );
+    if (!updated) {
+      throw new FleetServiceError(404, "INVOICE_NOT_FOUND", "Purchase invoice not found.");
+    }
+    await this.store.recordAuditLog({
+      companyId: actor.company.id,
+      branchId: updated.branchId,
+      actorUserId: actor.user.id,
+      action: "fleet.purchase_invoice_issued",
+      entityType: "purchase_invoice",
+      entityId: updated.id,
+      metadata: {
+        invoiceNumber: updated.invoiceNumber,
+        poNumber: updated.poNumber,
+        status: updated.status,
+      },
+    });
+    return updated;
+  }
+
+  async sendPurchaseInvoiceEmail(
+    actor: TenantActor,
+    invoiceId: string,
+    input: {
+      toEmail?: string;
+      toEmails?: string[];
+      customMessage?: string | null;
+      pdfBase64: string;
+      pdfFilename?: string;
+      invoiceUrl?: string;
+      locale?: "en" | "ar";
+    },
+  ) {
+    const recipients = Array.from(
+      new Set([
+        ...(input.toEmails ?? []),
+        ...(input.toEmail ? [input.toEmail] : []),
+      ].map((e) => e.trim()).filter(Boolean)),
+    );
+    if (recipients.length === 0) {
+      throw new FleetServiceError(400, "RECIPIENT_REQUIRED", "At least one recipient email is required.");
+    }
+    const invoices = await this.store.listPurchaseInvoices(actor.company.id);
+    const inv = invoices.find((i) => i.id === invoiceId);
+    if (!inv) {
+      throw new FleetServiceError(404, "INVOICE_NOT_FOUND", "Purchase invoice not found.");
+    }
+    if (!this.emailAdapter?.sendPurchaseInvoiceEmail) {
+      throw new FleetServiceError(500, "EMAIL_NOT_CONFIGURED", "Email delivery is not configured.");
+    }
+    try {
+      await this.emailAdapter.sendPurchaseInvoiceEmail({
+        toEmail: recipients,
+        vendorName: inv.vendorName || "Vendor",
+        companyName: actor.company.name,
+        invoiceNumber: inv.invoiceNumber,
+        totalAmount: inv.totalAmount,
+        remainingAmount: inv.remainingAmount,
+        currency: inv.currency,
+        dueDate: inv.dueDate,
+        invoiceUrl: input.invoiceUrl || "",
+        customMessage: input.customMessage,
+        pdfBase64: input.pdfBase64,
+        pdfFilename: input.pdfFilename || `${inv.invoiceNumber}.pdf`,
+        locale: input.locale || "en",
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to send email via SMTP.";
+      throw new FleetServiceError(
+        502,
+        "EMAIL_DELIVERY_FAILED",
+        `Email delivery failed: ${msg}`,
+      );
+    }
+    await this.store.recordAuditLog({
+      companyId: actor.company.id,
+      branchId: inv.branchId,
+      actorUserId: actor.user.id,
+      action: "fleet.purchase_invoice_emailed",
+      entityType: "purchase_invoice",
+      entityId: inv.id,
+      metadata: {
+        invoiceNumber: inv.invoiceNumber,
+        toEmails: recipients,
+      },
+    });
+    return { sent: true, toEmails: recipients };
+  }
+
+  async createStandalonePurchaseInvoice(
+    actor: TenantActor,
+    input: {
+      purchaseOrderId?: string | null;
+      vendorId?: string;
+      branchId?: string | null;
+      currency?: string;
+      subtotalAmount?: number;
+    } & Omit<
+      import("../../db/contracts/purchasing.ts").ConvertPoToInvoiceInput,
+      "purchaseOrderId" | "companyId" | "createdByUserId"
+    >,
+  ) {
+    if (input.purchaseOrderId) {
+      return this.convertPurchaseOrderToInvoice(actor, input.purchaseOrderId, input);
+    }
+    if (!input.vendorId) {
+      throw new FleetServiceError(400, "VENDOR_REQUIRED", "Vendor is required when creating a direct invoice.");
+    }
+    const invoice = await this.store.createPurchaseInvoice({
+      ...input,
+      companyId: actor.company.id,
+      vendorId: input.vendorId,
+      branchId: input.branchId ?? null,
+      currency: input.currency || "EGP",
+      subtotalAmount: Number(input.subtotalAmount ?? 0),
+      createdByUserId: actor.user.id,
+    });
+    await this.store.recordAuditLog({
+      companyId: actor.company.id,
+      branchId: invoice.branchId,
+      actorUserId: actor.user.id,
+      action: "fleet.purchase_invoice_created",
+      entityType: "purchase_invoice",
+      entityId: invoice.id,
+      metadata: {
+        invoiceNumber: invoice.invoiceNumber,
+        totalAmount: invoice.totalAmount,
+        status: invoice.status,
+      },
+    });
+    return invoice;
+  }
+
+  async convertPurchaseOrderToInvoice(
+    actor: TenantActor,
+    poId: string,
+    input: Omit<
+      import("../../db/contracts/purchasing.ts").ConvertPoToInvoiceInput,
+      "purchaseOrderId" | "companyId" | "createdByUserId"
+    >,
+  ) {
+    const po = await this.getPurchaseOrder(actor, poId);
+    if (po.status === "cancelled") {
+      throw new FleetServiceError(
+        400,
+        "PO_CANCELLED",
+        "Cancelled purchase orders cannot be converted to an invoice.",
+      );
+    }
+    if (po.status === "draft" || po.status === "pending_approval") {
+      throw new FleetServiceError(
+        400,
+        "PO_NOT_APPROVED",
+        "Purchase order must be approved before converting to an invoice.",
+      );
+    }
+    if (po.invoice) {
+      throw new FleetServiceError(
+        409,
+        "INVOICE_ALREADY_EXISTS",
+        "This purchase order has already been converted to an invoice.",
+      );
+    }
+
+    try {
+      const invoice = await this.store.convertPurchaseOrderToInvoice({
+        ...input,
+        purchaseOrderId: po.id,
+        companyId: actor.company.id,
+        createdByUserId: actor.user.id,
+      });
+
+      await this.store.recordAuditLog({
+        companyId: actor.company.id,
+        branchId: po.branchId,
+        actorUserId: actor.user.id,
+        action: "fleet.po_converted_to_invoice",
+        entityType: "purchase_order",
+        entityId: po.id,
+        metadata: {
+          poNumber: po.poNumber,
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.invoiceNumber,
+          totalAmount: invoice.totalAmount,
+          paidAmount: invoice.paidAmount,
+        },
+      });
+
+      return invoice;
+    } catch (err) {
+      if (err instanceof Error && err.message === "INVOICE_ALREADY_EXISTS") {
+        throw new FleetServiceError(
+          409,
+          "INVOICE_ALREADY_EXISTS",
+          "This purchase order has already been converted to an invoice.",
+        );
+      }
+      throw err;
+    }
   }
 
   // ============================================================================
@@ -2814,5 +3062,198 @@ export class FleetService {
       reservation: updatedReservation ?? reservation,
       contract,
     };
+  }
+
+  async listBankAccounts(
+    actor: TenantActor,
+    filter?: { accountType?: "bank" | "credit_card"; activeOnly?: boolean },
+  ) {
+    return this.store.listBankAccounts(actor.company.id, filter);
+  }
+
+  async createBankAccount(
+    actor: TenantActor,
+    input: {
+      accountType: "bank" | "credit_card";
+      accountName: string;
+      accountCode?: string | null;
+      currency: string;
+      accountNumber?: string | null;
+      bankName?: string | null;
+      bankIdentifierCode?: string | null;
+      description?: string | null;
+      isPrimary?: boolean;
+      branchId?: string | null;
+    },
+  ) {
+    const created = await this.store.createBankAccount({
+      companyId: actor.company.id,
+      branchId: input.branchId ?? null,
+      accountType: input.accountType,
+      accountName: input.accountName,
+      accountCode: input.accountCode ?? null,
+      currency: input.currency.toUpperCase(),
+      accountNumber: input.accountType === "bank" ? (input.accountNumber ?? null) : null,
+      bankName: input.bankName ?? null,
+      bankIdentifierCode: input.accountType === "bank" ? (input.bankIdentifierCode ?? null) : null,
+      description: input.description ?? null,
+      isPrimary: input.accountType === "bank" ? Boolean(input.isPrimary) : false,
+      createdByUserId: actor.user.id,
+    });
+
+    await this.store.recordAuditLog({
+      companyId: actor.company.id,
+      branchId: created.branchId,
+      actorUserId: actor.user.id,
+      action: "finance.bank_account_created",
+      entityType: "bank_account",
+      entityId: created.id,
+      metadata: {
+        accountType: created.accountType,
+        accountName: created.accountName,
+        currency: created.currency,
+        isPrimary: created.isPrimary,
+      },
+    });
+
+    return created;
+  }
+
+  async updateBankAccount(
+    actor: TenantActor,
+    accountId: string,
+    input: {
+      accountType?: "bank" | "credit_card";
+      accountName?: string;
+      accountCode?: string | null;
+      currency?: string;
+      accountNumber?: string | null;
+      bankName?: string | null;
+      bankIdentifierCode?: string | null;
+      description?: string | null;
+      isPrimary?: boolean;
+      isActive?: boolean;
+    },
+  ) {
+    const updated = await this.store.updateBankAccount(actor.company.id, accountId, {
+      ...input,
+      currency: input.currency ? input.currency.toUpperCase() : undefined,
+    });
+    if (!updated) {
+      throw new FleetServiceError(404, "BANK_ACCOUNT_NOT_FOUND", "Bank account not found.");
+    }
+    return updated;
+  }
+
+  async deleteBankAccount(actor: TenantActor, accountId: string) {
+    const deleted = await this.store.deleteBankAccount(actor.company.id, accountId);
+    if (!deleted) {
+      throw new FleetServiceError(404, "BANK_ACCOUNT_NOT_FOUND", "Bank account not found.");
+    }
+    return { id: accountId, deleted: true };
+  }
+
+  async getBankingOverview(
+    actor: TenantActor,
+    options?: { days?: number; accountId?: string },
+  ) {
+    return this.store.getBankingOverview(actor.company.id, options);
+  }
+
+  async listChartAccounts(
+    actor: TenantActor,
+    filter?: { category?: "asset" | "liability" | "equity" | "income" | "expense"; activeOnly?: boolean },
+  ) {
+    return this.store.listChartAccounts(actor.company.id, filter);
+  }
+
+  async createChartAccount(
+    actor: TenantActor,
+    input: {
+      accountCategory: "asset" | "liability" | "equity" | "income" | "expense";
+      accountType: string;
+      accountName: string;
+      accountCode?: string | null;
+      parentAccountId?: string | null;
+      description?: string | null;
+      isSubAccount?: boolean;
+      isWatchlist?: boolean;
+    },
+  ) {
+    if (input.isSubAccount && !input.parentAccountId) {
+      throw new FleetServiceError(400, "PARENT_ACCOUNT_REQUIRED", "Parent account is required for a sub-account.");
+    }
+    const created = await this.store.createChartAccount({
+      companyId: actor.company.id,
+      accountCategory: input.accountCategory,
+      accountType: input.accountType,
+      accountName: input.accountName,
+      accountCode: input.accountCode ?? null,
+      parentAccountId: input.parentAccountId ?? null,
+      description: input.description ?? null,
+      isSubAccount: Boolean(input.isSubAccount),
+      isWatchlist: Boolean(input.isWatchlist),
+      createdByUserId: actor.user.id,
+    });
+    await this.store.recordAuditLog({
+      companyId: actor.company.id,
+      branchId: null,
+      actorUserId: actor.user.id,
+      action: "finance.chart_account_created",
+      entityType: "chart_account",
+      entityId: created.id,
+      metadata: {
+        accountCategory: created.accountCategory,
+        accountType: created.accountType,
+        accountName: created.accountName,
+        accountCode: created.accountCode,
+      },
+    });
+    return created;
+  }
+
+  async updateChartAccount(
+    actor: TenantActor,
+    accountId: string,
+    input: {
+      accountCategory?: "asset" | "liability" | "equity" | "income" | "expense";
+      accountType?: string;
+      accountName?: string;
+      accountCode?: string | null;
+      parentAccountId?: string | null;
+      description?: string | null;
+      isSubAccount?: boolean;
+      isWatchlist?: boolean;
+      isActive?: boolean;
+    },
+  ) {
+    if (input.parentAccountId && input.parentAccountId === accountId) {
+      throw new FleetServiceError(400, "INVALID_PARENT_ACCOUNT", "An account cannot be its own parent.");
+    }
+    const updated = await this.store.updateChartAccount(actor.company.id, accountId, input);
+    if (!updated) {
+      throw new FleetServiceError(404, "CHART_ACCOUNT_NOT_FOUND", "Chart account not found.");
+    }
+    return updated;
+  }
+
+  async deleteChartAccount(actor: TenantActor, accountId: string) {
+    const deleted = await this.store.deleteChartAccount(actor.company.id, accountId);
+    if (!deleted) {
+      throw new FleetServiceError(
+        400,
+        "CHART_ACCOUNT_CANNOT_DELETE",
+        "Account not found or is a protected system account.",
+      );
+    }
+    return { id: accountId, deleted: true };
+  }
+
+  async getChartAccountDetail(actor: TenantActor, accountId: string) {
+    const detail = await this.store.getChartAccountDetail(actor.company.id, accountId);
+    if (!detail) {
+      throw new FleetServiceError(404, "CHART_ACCOUNT_NOT_FOUND", "Chart account not found.");
+    }
+    return detail;
   }
 }

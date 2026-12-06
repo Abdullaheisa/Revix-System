@@ -1550,16 +1550,30 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       updatedAt: new Date(),
     };
 
-    const items: PurchaseOrderItemRecord[] = input.items.map((it) => ({
-      id: crypto.randomUUID(),
-      purchaseOrderId: poRecord.id,
-      variantId: it.variantId,
-      quantity: it.quantity,
-      unitPrice: it.unitPrice,
-      receivedCount: 0,
-      notes: it.notes?.trim() || null,
-      createdAt: new Date(),
-    }));
+    let nextAssetSeq = this.getMaxCompanyAssetSeqInMemory(input.companyId);
+    const items: PurchaseOrderItemRecord[] = [];
+    for (const it of input.items) {
+      const unitCount = Math.max(1, Math.floor(Number(it.quantity) || 1));
+      for (let u = 0; u < unitCount; u++) {
+        nextAssetSeq += 1;
+        items.push({
+          id: crypto.randomUUID(),
+          assetCode:
+            unitCount === 1 && it.assetCode?.trim()
+              ? it.assetCode.trim()
+              : String(nextAssetSeq).padStart(4, "0"),
+          purchaseOrderId: poRecord.id,
+          variantId: it.variantId,
+          quantity: 1,
+          unitPrice: it.unitPrice,
+          receivedCount: 0,
+          vin: it.vin?.trim() || null,
+          color: it.color?.trim() || null,
+          notes: it.notes?.trim() || null,
+          createdAt: new Date(),
+        });
+      }
+    }
 
     this.purchaseOrdersById.set(poRecord.id, poRecord);
     this.purchaseOrderItemsByPoId.set(poRecord.id, items);
@@ -1570,6 +1584,10 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       items: items.map((i) => ({ ...i })),
       vendorName: this.vendorsById.get(poRecord.vendorId)?.name,
       branchName: poRecord.branchId ? this.branchesById.get(poRecord.branchId)?.name : undefined,
+      createdByUserName: poRecord.createdByUserId
+        ? (this.usersById.get(poRecord.createdByUserId)?.fullName ?? null)
+        : null,
+      invoice: null,
     };
   }
 
@@ -1584,6 +1602,10 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       items,
       vendorName: this.vendorsById.get(po.vendorId)?.name,
       branchName: po.branchId ? this.branchesById.get(po.branchId)?.name : undefined,
+      createdByUserName: po.createdByUserId
+        ? (this.usersById.get(po.createdByUserId)?.fullName ?? null)
+        : null,
+      invoice: this.purchaseInvoicesByPoId.get(poId) ?? null,
     };
   }
 
@@ -1609,6 +1631,10 @@ export class InMemoryAuthDataStore implements AuthDataStore {
         items,
         vendorName: this.vendorsById.get(po.vendorId)?.name,
         branchName: po.branchId ? this.branchesById.get(po.branchId)?.name : undefined,
+        createdByUserName: po.createdByUserId
+          ? (this.usersById.get(po.createdByUserId)?.fullName ?? null)
+          : null,
+        invoice: this.purchaseInvoicesByPoId.get(po.id) ?? null,
       });
     }
     return list.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -1643,8 +1669,9 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       throw new Error("All vehicles for this purchase line have already been received");
     }
 
-    // Create the vehicle asset
+    // Create the vehicle asset inheriting the PO item's pre-assigned assetCode
     const vehicle = await this.createFleetVehicle({
+      assetCode: item.assetCode ?? undefined,
       companyId: po.companyId,
       branchId: input.branchId ?? po.branchId ?? "",
       variantId: item.variantId,
@@ -1696,6 +1723,26 @@ export class InMemoryAuthDataStore implements AuthDataStore {
     return { vehicle, po: fullPo! };
   }
 
+  private getMaxCompanyAssetSeqInMemory(companyId: string): number {
+    let maxSeq = 0;
+    for (const existing of this.vehiclesById.values()) {
+      if (existing.companyId === companyId && existing.assetCode) {
+        const m = /^(?:VEH-)?(\d+)$/.exec(existing.assetCode);
+        if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
+      }
+    }
+    for (const po of this.purchaseOrdersById.values()) {
+      if (po.companyId !== companyId) continue;
+      for (const it of this.purchaseOrderItemsByPoId.get(po.id) ?? []) {
+        if (it.assetCode) {
+          const m = /^(?:VEH-)?(\d+)$/.exec(it.assetCode);
+          if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
+        }
+      }
+    }
+    return maxSeq;
+  }
+
   // --- Phase 5: Fleet Vehicles Asset Register ---
   async createFleetVehicle(
     input: CreateFleetVehicleInput,
@@ -1715,13 +1762,7 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       }
     }
 
-    let maxSeq = 0;
-    for (const existing of this.vehiclesById.values()) {
-      if (existing.companyId === input.companyId && existing.assetCode) {
-        const m = /^(?:VEH-)?(\d+)$/.exec(existing.assetCode);
-        if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
-      }
-    }
+    const maxSeq = this.getMaxCompanyAssetSeqInMemory(input.companyId);
 
     const record: FleetVehicleRecord = {
       id: input.id ?? crypto.randomUUID(),
@@ -2082,6 +2123,546 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       this.saveToDisk();
     }
     return exists;
+  }
+
+  private purchaseInvoicesByPoId = new Map<
+    string,
+    import("./contracts/purchasing.ts").PurchaseInvoiceRecord
+  >();
+
+  async listPurchaseInvoices(
+    companyId: string,
+    filter?: { branchId?: string; vendorId?: string; status?: string },
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord[]> {
+    return Array.from(this.purchaseInvoicesByPoId.values())
+      .filter((inv) => {
+        if (inv.companyId !== companyId) return false;
+        if (filter?.branchId && inv.branchId !== filter.branchId) return false;
+        if (filter?.vendorId && inv.vendorId !== filter.vendorId) return false;
+        if (filter?.status && inv.status !== filter.status) return false;
+        return true;
+      })
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  async findPurchaseInvoiceByPoId(
+    poId: string,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord | null> {
+    return this.purchaseInvoicesByPoId.get(poId) ?? null;
+  }
+
+  async recordPurchaseInvoicePayment(
+    input: import("./contracts/purchasing.ts").RecordPurchaseInvoicePaymentInput,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord | null> {
+    const inv = Array.from(this.purchaseInvoicesByPoId.values()).find(
+      (i) => i.id === input.invoiceId && i.companyId === input.companyId,
+    );
+    if (!inv) return null;
+    const nextPaid = Math.min(inv.totalAmount, Number((inv.paidAmount + input.amount).toFixed(2)));
+    const nextRemaining = Math.max(0, Number((inv.totalAmount - nextPaid).toFixed(2)));
+    inv.paidAmount = nextPaid;
+    inv.remainingAmount = nextRemaining;
+    inv.status =
+      inv.status === "cancelled"
+        ? "cancelled"
+        : nextRemaining <= 0 && inv.totalAmount > 0
+          ? "paid"
+          : nextPaid > 0
+            ? "partially_paid"
+            : inv.status;
+    inv.payments = [
+      {
+        id: crypto.randomUUID(),
+        purchaseInvoiceId: inv.id,
+        companyId: inv.companyId,
+        amount: input.amount,
+        currency: inv.currency,
+        paymentMethod: input.paymentMethod || "bank_transfer",
+        bankAccountCode: input.bankAccountCode?.trim() || null,
+        referenceNo: input.referenceNo?.trim() || null,
+        paidAt: input.paidAt || new Date().toISOString().slice(0, 10),
+        notes: input.notes?.trim() || null,
+        recordedByUserId: input.recordedByUserId ?? null,
+        createdAt: new Date(),
+      },
+      ...(inv.payments ?? []),
+    ];
+    inv.updatedAt = new Date();
+    const po = inv.purchaseOrderId ? this.purchaseOrdersById.get(inv.purchaseOrderId) : null;
+    if (po) {
+      po.upfrontPaid = nextPaid;
+      po.remainingAmount = nextRemaining;
+    }
+    this.saveToDisk();
+    return inv;
+  }
+
+  async convertPurchaseOrderToInvoice(
+    input: import("./contracts/purchasing.ts").ConvertPoToInvoiceInput,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord> {
+    const po = this.purchaseOrdersById.get(input.purchaseOrderId);
+    if (!po || po.companyId !== input.companyId) {
+      throw new Error("Purchase order not found");
+    }
+    if (this.purchaseInvoicesByPoId.has(po.id)) {
+      throw new Error("INVOICE_ALREADY_EXISTS");
+    }
+    const subtotalAmount = po.totalAmount;
+    const discountType = input.discountType === "percent" ? "percent" : "fixed";
+    const discountValue = Math.max(0, Number(input.discountValue ?? 0));
+    const discountAmount = Number(
+      (
+        discountType === "percent"
+          ? (subtotalAmount * Math.min(100, discountValue)) / 100
+          : Math.min(subtotalAmount, discountValue)
+      ).toFixed(2),
+    );
+    const taxableBase = Math.max(0, subtotalAmount - discountAmount);
+    const taxRate = Math.max(0, Math.min(100, Number(input.taxRate ?? 0)));
+    const taxAmount = Number(((taxableBase * taxRate) / 100).toFixed(2));
+    const adjustmentAmount = Number(Number(input.adjustmentAmount ?? 0).toFixed(2));
+    const totalAmount = Math.max(
+      0,
+      Number((taxableBase + taxAmount + adjustmentAmount).toFixed(2)),
+    );
+    const paidAmount = input.saveAsDraft
+      ? 0
+      : input.markAsPaid
+        ? totalAmount
+        : Math.min(
+            totalAmount,
+            Math.max(0, Number(input.upfrontPaid ?? po.upfrontPaid ?? 0)),
+          );
+    const remainingAmount = Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
+    const issueDate = input.issueDate || new Date().toISOString().slice(0, 10);
+    const dueDate =
+      input.dueDate ??
+      (() => {
+        const d = new Date(issueDate);
+        d.setDate(d.getDate() + 30);
+        return d.toISOString().slice(0, 10);
+      })();
+    const invId = crypto.randomUUID();
+    const inv: import("./contracts/purchasing.ts").PurchaseInvoiceRecord = {
+      id: invId,
+      companyId: po.companyId,
+      branchId: po.branchId,
+      purchaseOrderId: po.id,
+      poNumber: po.poNumber,
+      poStatus: po.status,
+      vendorId: po.vendorId,
+      vendorName: this.vendorsById.get(po.vendorId)?.name,
+      branchName: po.branchId ? this.branchesById.get(po.branchId)?.name ?? null : null,
+      invoiceNumber: `PINV-${po.poNumber.replace(/^PO-/i, "")}`,
+      vendorInvoiceRef: input.vendorInvoiceRef?.trim() || null,
+      subject: input.subject?.trim() || null,
+      issueDate,
+      dueDate,
+      currency: po.currency,
+      subtotalAmount,
+      discountType,
+      discountValue,
+      discountAmount,
+      taxRate,
+      taxAmount,
+      adjustmentAmount,
+      adjustmentLabel: input.adjustmentLabel?.trim() || null,
+      totalAmount,
+      paidAmount,
+      remainingAmount,
+      paymentTermsSummary: input.paymentTermsSummary?.trim() || null,
+      status: input.saveAsDraft
+        ? "draft"
+        : remainingAmount <= 0 && totalAmount > 0
+          ? "paid"
+          : paidAmount > 0
+            ? "partially_paid"
+            : "unpaid",
+      notes: input.notes?.trim() || po.notes,
+      termsAndConditions: input.termsAndConditions?.trim() || null,
+      attachmentName: input.attachmentName?.trim() || null,
+      attachmentDataUrl: input.attachmentDataUrl || null,
+      payableAccountCode: input.payableAccountCode?.trim() || null,
+      expenseAccountCode: input.expenseAccountCode?.trim() || null,
+      adjustmentAccountCode: input.adjustmentAccountCode?.trim() || null,
+      createdByUserId: input.createdByUserId ?? po.createdByUserId,
+      payments:
+        paidAmount > 0 && !input.saveAsDraft
+          ? [
+              {
+                id: crypto.randomUUID(),
+                purchaseInvoiceId: invId,
+                companyId: po.companyId,
+                amount: paidAmount,
+                currency: po.currency,
+                paymentMethod: input.paymentMethod || "bank_transfer",
+                bankAccountCode: input.bankAccountCode?.trim() || null,
+                referenceNo: input.paymentReferenceNo?.trim() || null,
+                paidAt: issueDate,
+                notes: input.markAsPaid
+                  ? "Full payment recorded on invoice issuance"
+                  : "Initial payment recorded on invoice conversion",
+                recordedByUserId: input.createdByUserId ?? null,
+                createdAt: new Date(),
+              },
+            ]
+          : [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.purchaseInvoicesByPoId.set(po.id, inv);
+    po.upfrontPaid = paidAmount;
+    po.remainingAmount = remainingAmount;
+    if (input.installmentsCount) po.installmentsCount = input.installmentsCount;
+    this.saveToDisk();
+    return inv;
+  }
+
+  async createPurchaseInvoice(
+    input: import("./contracts/purchasing.ts").CreateStandalonePurchaseInvoiceInput,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord> {
+    const subtotalAmount = Math.max(0, Number(input.subtotalAmount || 0));
+    const discountType = input.discountType === "percent" ? "percent" : "fixed";
+    const discountValue = Math.max(0, Number(input.discountValue ?? 0));
+    const discountAmount = Number(
+      (
+        discountType === "percent"
+          ? (subtotalAmount * Math.min(100, discountValue)) / 100
+          : Math.min(subtotalAmount, discountValue)
+      ).toFixed(2),
+    );
+    const taxableBase = Math.max(0, subtotalAmount - discountAmount);
+    const taxRate = Math.max(0, Math.min(100, Number(input.taxRate ?? 0)));
+    const taxAmount = Number(((taxableBase * taxRate) / 100).toFixed(2));
+    const adjustmentAmount = Number(Number(input.adjustmentAmount ?? 0).toFixed(2));
+    const totalAmount = Math.max(
+      0,
+      Number((taxableBase + taxAmount + adjustmentAmount).toFixed(2)),
+    );
+    const paidAmount = input.saveAsDraft
+      ? 0
+      : input.markAsPaid
+        ? totalAmount
+        : Math.min(totalAmount, Math.max(0, Number(input.upfrontPaid ?? 0)));
+    const remainingAmount = Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
+    const issueDate = input.issueDate || new Date().toISOString().slice(0, 10);
+    const dueDate =
+      input.dueDate ??
+      (() => {
+        const d = new Date(issueDate);
+        d.setDate(d.getDate() + 30);
+        return d.toISOString().slice(0, 10);
+      })();
+    const invId = crypto.randomUUID();
+    const year = issueDate.slice(0, 4);
+    const seq =
+      Array.from(this.purchaseInvoicesByPoId.values()).filter(
+        (i) => i.companyId === input.companyId,
+      ).length + 1;
+    const currency = input.currency || "EGP";
+    const inv: import("./contracts/purchasing.ts").PurchaseInvoiceRecord = {
+      id: invId,
+      companyId: input.companyId,
+      branchId: input.branchId ?? null,
+      purchaseOrderId: null,
+      vendorId: input.vendorId,
+      vendorName: this.vendorsById.get(input.vendorId)?.name,
+      branchName: input.branchId ? this.branchesById.get(input.branchId)?.name ?? null : null,
+      invoiceNumber: `PINV-${year}-${String(seq).padStart(4, "0")}`,
+      vendorInvoiceRef: input.vendorInvoiceRef?.trim() || null,
+      subject: input.subject?.trim() || null,
+      issueDate,
+      dueDate,
+      currency,
+      subtotalAmount,
+      discountType,
+      discountValue,
+      discountAmount,
+      taxRate,
+      taxAmount,
+      adjustmentAmount,
+      adjustmentLabel: input.adjustmentLabel?.trim() || null,
+      totalAmount,
+      paidAmount,
+      remainingAmount,
+      paymentTermsSummary: input.paymentTermsSummary?.trim() || null,
+      status: input.saveAsDraft
+        ? "draft"
+        : remainingAmount <= 0 && totalAmount > 0
+          ? "paid"
+          : paidAmount > 0
+            ? "partially_paid"
+            : "unpaid",
+      notes: input.notes?.trim() || null,
+      termsAndConditions: input.termsAndConditions?.trim() || null,
+      attachmentName: input.attachmentName?.trim() || null,
+      attachmentDataUrl: input.attachmentDataUrl || null,
+      payableAccountCode: input.payableAccountCode?.trim() || null,
+      expenseAccountCode: input.expenseAccountCode?.trim() || null,
+      adjustmentAccountCode: input.adjustmentAccountCode?.trim() || null,
+      createdByUserId: input.createdByUserId ?? null,
+      payments:
+        paidAmount > 0 && !input.saveAsDraft
+          ? [
+              {
+                id: crypto.randomUUID(),
+                purchaseInvoiceId: invId,
+                companyId: input.companyId,
+                amount: paidAmount,
+                currency,
+                paymentMethod: input.paymentMethod || "bank_transfer",
+                bankAccountCode: input.bankAccountCode?.trim() || null,
+                referenceNo: input.paymentReferenceNo?.trim() || null,
+                paidAt: issueDate,
+                notes: input.markAsPaid
+                  ? "Full payment recorded on invoice issuance"
+                  : "Initial payment recorded on invoice creation",
+                recordedByUserId: input.createdByUserId ?? null,
+                createdAt: new Date(),
+              },
+            ]
+          : [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.purchaseInvoicesByPoId.set(invId, inv);
+    this.saveToDisk();
+    return inv;
+  }
+
+  async issuePurchaseInvoice(
+    invoiceId: string,
+    companyId: string,
+  ): Promise<import("./contracts/purchasing.ts").PurchaseInvoiceRecord | null> {
+    const inv = Array.from(this.purchaseInvoicesByPoId.values()).find(
+      (i) => i.id === invoiceId && i.companyId === companyId,
+    );
+    if (!inv) return null;
+    if (inv.status === "draft") {
+      inv.status =
+        inv.remainingAmount <= 0 && inv.totalAmount > 0
+          ? "paid"
+          : inv.paidAmount > 0
+            ? "partially_paid"
+            : "unpaid";
+      inv.updatedAt = new Date();
+      this.saveToDisk();
+    }
+    return inv;
+  }
+
+  private bankAccountsById = new Map<string, import("./contracts/banking.ts").FinanceBankAccountRecord>();
+
+  async listBankAccounts(
+    companyId: string,
+    filter?: { accountType?: "bank" | "credit_card"; activeOnly?: boolean },
+  ): Promise<import("./contracts/banking.ts").FinanceBankAccountRecord[]> {
+    return Array.from(this.bankAccountsById.values())
+      .filter((a) => {
+        if (a.companyId !== companyId) return false;
+        if (filter?.accountType && a.accountType !== filter.accountType) return false;
+        if (filter?.activeOnly && !a.isActive) return false;
+        return true;
+      })
+      .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async createBankAccount(
+    input: import("./contracts/banking.ts").CreateFinanceBankAccountInput,
+  ): Promise<import("./contracts/banking.ts").FinanceBankAccountRecord> {
+    const isPrimary = input.accountType === "bank" ? Boolean(input.isPrimary) : false;
+    if (isPrimary) {
+      for (const acc of this.bankAccountsById.values()) {
+        if (acc.companyId === input.companyId && acc.isPrimary) {
+          acc.isPrimary = false;
+        }
+      }
+    }
+    const now = new Date().toISOString();
+    const record: import("./contracts/banking.ts").FinanceBankAccountRecord = {
+      id: crypto.randomUUID(),
+      companyId: input.companyId,
+      branchId: input.branchId ?? null,
+      accountType: input.accountType,
+      accountName: input.accountName,
+      accountCode: input.accountCode ?? null,
+      currency: input.currency,
+      accountNumber: input.accountType === "bank" ? (input.accountNumber ?? null) : null,
+      bankName: input.bankName ?? null,
+      bankIdentifierCode: input.accountType === "bank" ? (input.bankIdentifierCode ?? null) : null,
+      description: input.description ?? null,
+      isPrimary,
+      isActive: true,
+      createdByUserId: input.createdByUserId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.bankAccountsById.set(record.id, record);
+    return record;
+  }
+
+  async updateBankAccount(
+    companyId: string,
+    accountId: string,
+    input: import("./contracts/banking.ts").UpdateFinanceBankAccountInput,
+  ): Promise<import("./contracts/banking.ts").FinanceBankAccountRecord | null> {
+    const existing = this.bankAccountsById.get(accountId);
+    if (!existing || existing.companyId !== companyId) return null;
+    const nextType = input.accountType ?? existing.accountType;
+    const nextPrimary = nextType === "credit_card" ? false : (input.isPrimary ?? existing.isPrimary);
+    if (nextPrimary) {
+      for (const acc of this.bankAccountsById.values()) {
+        if (acc.companyId === companyId && acc.id !== accountId && acc.isPrimary) {
+          acc.isPrimary = false;
+        }
+      }
+    }
+    const updated: import("./contracts/banking.ts").FinanceBankAccountRecord = {
+      ...existing,
+      accountType: nextType,
+      accountName: input.accountName ?? existing.accountName,
+      accountCode: input.accountCode !== undefined ? input.accountCode : existing.accountCode,
+      currency: input.currency ?? existing.currency,
+      accountNumber: nextType === "bank" ? (input.accountNumber !== undefined ? input.accountNumber : existing.accountNumber) : null,
+      bankName: input.bankName !== undefined ? input.bankName : existing.bankName,
+      bankIdentifierCode: nextType === "bank" ? (input.bankIdentifierCode !== undefined ? input.bankIdentifierCode : existing.bankIdentifierCode) : null,
+      description: input.description !== undefined ? input.description : existing.description,
+      isPrimary: nextPrimary,
+      isActive: input.isActive ?? existing.isActive,
+      updatedAt: new Date().toISOString(),
+    };
+    this.bankAccountsById.set(accountId, updated);
+    return updated;
+  }
+
+  async deleteBankAccount(companyId: string, accountId: string): Promise<boolean> {
+    const existing = this.bankAccountsById.get(accountId);
+    if (!existing || existing.companyId !== companyId) return false;
+    return this.bankAccountsById.delete(accountId);
+  }
+
+  async getBankingOverview(
+    _companyId: string,
+    options?: { days?: number; accountId?: string },
+  ): Promise<import("./contracts/banking.ts").BankingOverviewResult> {
+    const days = Math.min(365, Math.max(7, Number(options?.days ?? 30)));
+    const endDate = new Date();
+    endDate.setUTCHours(0, 0, 0, 0);
+    const startDate = new Date(endDate);
+    startDate.setUTCDate(startDate.getUTCDate() - (days - 1));
+    const series: import("./contracts/banking.ts").BankingOverviewPoint[] = [];
+    for (let i = 0; i < days; i++) {
+      const d = new Date(startDate);
+      d.setUTCDate(startDate.getUTCDate() + i);
+      series.push({
+        date: d.toISOString().slice(0, 10),
+        cashInHand: 0,
+        bankBalance: 0,
+      });
+    }
+    return {
+      currency: "EGP",
+      cashInHand: 0,
+      bankBalance: 0,
+      days,
+      series,
+    };
+  }
+
+  private chartAccountsById = new Map<string, import("./contracts/coa.ts").FinanceChartAccountRecord>();
+
+  async listChartAccounts(
+    companyId: string,
+    filter?: { category?: import("./contracts/coa.ts").ChartAccountCategory; activeOnly?: boolean },
+  ): Promise<import("./contracts/coa.ts").FinanceChartAccountRecord[]> {
+    return Array.from(this.chartAccountsById.values()).filter((c) => {
+      if (c.companyId !== companyId) return false;
+      if (filter?.category && c.accountCategory !== filter.category) return false;
+      if (filter?.activeOnly && !c.isActive) return false;
+      return true;
+    });
+  }
+
+  async createChartAccount(
+    input: import("./contracts/coa.ts").CreateFinanceChartAccountInput,
+  ): Promise<import("./contracts/coa.ts").FinanceChartAccountRecord> {
+    const now = new Date().toISOString();
+    const isSub = Boolean(input.isSubAccount && input.parentAccountId);
+    const parent = isSub && input.parentAccountId ? this.chartAccountsById.get(input.parentAccountId) : null;
+    const record: import("./contracts/coa.ts").FinanceChartAccountRecord = {
+      id: crypto.randomUUID(),
+      companyId: input.companyId,
+      accountCategory: input.accountCategory,
+      accountType: input.accountType,
+      accountName: input.accountName,
+      accountCode: input.accountCode ?? null,
+      parentAccountId: isSub ? (input.parentAccountId ?? null) : null,
+      parentAccountName: parent?.accountName ?? null,
+      description: input.description ?? null,
+      isSubAccount: isSub,
+      isWatchlist: Boolean(input.isWatchlist),
+      isSystem: false,
+      isActive: true,
+      createdByUserId: input.createdByUserId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.chartAccountsById.set(record.id, record);
+    return record;
+  }
+
+  async updateChartAccount(
+    companyId: string,
+    accountId: string,
+    input: import("./contracts/coa.ts").UpdateFinanceChartAccountInput,
+  ): Promise<import("./contracts/coa.ts").FinanceChartAccountRecord | null> {
+    const existing = this.chartAccountsById.get(accountId);
+    if (!existing || existing.companyId !== companyId) return null;
+    const nextIsSub = input.isSubAccount ?? existing.isSubAccount;
+    const nextParentId = nextIsSub ? (input.parentAccountId !== undefined ? input.parentAccountId : existing.parentAccountId) : null;
+    const parent = nextParentId ? this.chartAccountsById.get(nextParentId) : null;
+    const updated: import("./contracts/coa.ts").FinanceChartAccountRecord = {
+      ...existing,
+      accountCategory: input.accountCategory ?? existing.accountCategory,
+      accountType: input.accountType ?? existing.accountType,
+      accountName: input.accountName ?? existing.accountName,
+      accountCode: input.accountCode !== undefined ? input.accountCode : existing.accountCode,
+      parentAccountId: nextParentId,
+      parentAccountName: parent?.accountName ?? null,
+      description: input.description !== undefined ? input.description : existing.description,
+      isSubAccount: Boolean(nextIsSub && nextParentId),
+      isWatchlist: input.isWatchlist ?? existing.isWatchlist,
+      isActive: input.isActive ?? existing.isActive,
+      updatedAt: new Date().toISOString(),
+    };
+    this.chartAccountsById.set(accountId, updated);
+    return updated;
+  }
+
+  async deleteChartAccount(companyId: string, accountId: string): Promise<boolean> {
+    const existing = this.chartAccountsById.get(accountId);
+    if (!existing || existing.companyId !== companyId || existing.isSystem) return false;
+    return this.chartAccountsById.delete(accountId);
+  }
+
+  async getChartAccountDetail(
+    companyId: string,
+    accountId: string,
+  ): Promise<import("./contracts/coa.ts").ChartAccountDetailResult | null> {
+    const account = this.chartAccountsById.get(accountId);
+    if (!account || account.companyId !== companyId) return null;
+    return {
+      account,
+      currency: "EGP",
+      closingBalance: 0,
+      balanceSide:
+        account.accountCategory === "asset" || account.accountCategory === "expense"
+          ? "Dr"
+          : "Cr",
+      totalDebit: 0,
+      totalCredit: 0,
+      transactions: [],
+    };
   }
 
   async signPurchaseOrder(

@@ -148,9 +148,10 @@ export type PurchaseOrderStatus =
   | "cancelled";
 
 export interface PurchaseOrderItemDto {
+  assetCode?: string | null;
   variantName?: string;
   sippCode?: string;
-  receivedVehicles?: { id: string; vin: string; plateNumber: string; color: string }[];
+  receivedVehicles?: { id: string; assetCode?: string; vin: string; plateNumber: string; color: string }[];
   id: string;
   purchaseOrderId: string;
   variantId: string;
@@ -199,6 +200,75 @@ export interface PurchaseOrderDto {
   signedAt?: string | null;
   createdByUserName?: string | null;
   approvedByUserName?: string | null;
+  invoice?: PurchaseInvoiceDto | null;
+}
+
+export type PurchaseInvoiceStatus =
+  | "draft"
+  | "pending_approval"
+  | "unpaid"
+  | "partially_paid"
+  | "paid"
+  | "cancelled";
+
+export type InvoiceDiscountType = "percent" | "fixed";
+
+export interface PurchaseInvoicePaymentDto {
+  id: string;
+  purchaseInvoiceId: string;
+  companyId: string;
+  amount: number;
+  currency: string;
+  paymentMethod: string;
+  bankAccountCode?: string | null;
+  referenceNo: string | null;
+  paidAt: string;
+  notes: string | null;
+  recordedByUserId: string | null;
+  createdAt: string;
+}
+
+export interface PurchaseInvoiceDto {
+  id: string;
+  companyId: string;
+  branchId: string | null;
+  purchaseOrderId: string | null;
+  poNumber?: string;
+  poStatus?: PurchaseOrderStatus;
+  vendorId: string;
+  vendorName?: string;
+  branchName?: string | null;
+  invoiceNumber: string;
+  vendorInvoiceRef: string | null;
+  subject?: string | null;
+  issueDate: string;
+  dueDate: string | null;
+  currency: string;
+  subtotalAmount?: number;
+  discountType?: InvoiceDiscountType;
+  discountValue?: number;
+  discountAmount?: number;
+  taxRate?: number;
+  taxAmount?: number;
+  adjustmentAmount?: number;
+  adjustmentLabel?: string | null;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  paymentTermsSummary: string | null;
+  status: PurchaseInvoiceStatus;
+  notes: string | null;
+  termsAndConditions?: string | null;
+  attachmentName?: string | null;
+  attachmentDataUrl?: string | null;
+  payableAccountCode?: string | null;
+  expenseAccountCode?: string | null;
+  adjustmentAccountCode?: string | null;
+  createdByUserId: string | null;
+  createdByUserName?: string | null;
+  payments?: PurchaseInvoicePaymentDto[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface CreatePurchaseOrderItemInput {
@@ -220,6 +290,9 @@ export interface CreatePurchaseOrderInput {
   totalAmount?: number;
   upfrontPaid?: number;
   installmentsCount?: number;
+  vendorInvoiceRef?: string | null;
+  invoiceDueDate?: string | null;
+  paymentTermsSummary?: string | null;
   notes?: string | null;
   items: CreatePurchaseOrderItemInput[];
 }
@@ -813,6 +886,124 @@ export interface ApiResponse<T> {
   pagination?: PaginationMeta;
 }
 
+export type BankAccountType = "bank" | "credit_card";
+
+export interface FinanceBankAccountDto {
+  id: string;
+  companyId: string;
+  branchId: string | null;
+  accountType: BankAccountType;
+  accountName: string;
+  accountCode: string | null;
+  currency: string;
+  accountNumber: string | null;
+  bankName: string | null;
+  bankIdentifierCode: string | null;
+  description: string | null;
+  isPrimary: boolean;
+  isActive: boolean;
+  createdByUserId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBankAccountPayload {
+  accountType: BankAccountType;
+  accountName: string;
+  accountCode?: string | null;
+  currency: string;
+  accountNumber?: string | null;
+  bankName?: string | null;
+  bankIdentifierCode?: string | null;
+  description?: string | null;
+  isPrimary?: boolean;
+  branchId?: string | null;
+}
+
+export interface UpdateBankAccountPayload extends Partial<CreateBankAccountPayload> {
+  id: string;
+  isActive?: boolean;
+}
+
+export interface BankingOverviewPointDto {
+  date: string;
+  cashInHand: number;
+  bankBalance: number;
+}
+
+export interface BankingOverviewDto {
+  currency: string;
+  cashInHand: number;
+  bankBalance: number;
+  days: number;
+  series: BankingOverviewPointDto[];
+}
+
+export type ChartAccountCategory =
+  | "asset"
+  | "liability"
+  | "equity"
+  | "income"
+  | "expense";
+
+export interface FinanceChartAccountDto {
+  id: string;
+  companyId: string;
+  accountCategory: ChartAccountCategory;
+  accountType: string;
+  accountName: string;
+  accountCode: string | null;
+  parentAccountId: string | null;
+  parentAccountName: string | null;
+  description: string | null;
+  isSubAccount: boolean;
+  isWatchlist: boolean;
+  isSystem: boolean;
+  isActive: boolean;
+  createdByUserId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateChartAccountPayload {
+  accountCategory: ChartAccountCategory;
+  accountType: string;
+  accountName: string;
+  accountCode?: string | null;
+  parentAccountId?: string | null;
+  description?: string | null;
+  isSubAccount?: boolean;
+  isWatchlist?: boolean;
+}
+
+export interface UpdateChartAccountPayload extends Partial<CreateChartAccountPayload> {
+  id: string;
+  isActive?: boolean;
+}
+
+export interface ChartAccountTransactionDto {
+  id: string;
+  date: string;
+  entryType: "purchase_invoice" | "invoice_payable" | "invoice_adjustment" | "invoice_payment";
+  referenceNumber: string;
+  partyName: string | null;
+  description: string | null;
+  debit: number;
+  credit: number;
+  currency: string;
+  status: string | null;
+}
+
+export interface ChartAccountDetailDto {
+  account: FinanceChartAccountDto;
+  currency: string;
+  closingBalance: number;
+  balanceSide: "Dr" | "Cr";
+  totalDebit: number;
+  totalCredit: number;
+  transactions: ChartAccountTransactionDto[];
+}
+
 export const fleetApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getFleetMetrics: builder.query<ApiResponse<FleetMetricsDto>, { branchId?: string } | void>({
@@ -1225,6 +1416,272 @@ export const fleetApi = baseApi.injectEndpoints({
     getPurchaseOrder: builder.query<ApiResponse<PurchaseOrderDto>, string>({
       query: (id) => "/fleet/purchase-orders/" + encodeURIComponent(id),
       providesTags: ["PurchaseOrder"],
+    }),
+
+    listPurchaseInvoices: builder.query<
+      ApiResponse<PurchaseInvoiceDto[]>,
+      { branchId?: string; vendorId?: string; status?: string } | void
+    >({
+      query: (params) => {
+        const sp = new URLSearchParams();
+        if (params?.branchId) sp.set("branchId", params.branchId);
+        if (params?.vendorId) sp.set("vendorId", params.vendorId);
+        if (params?.status) sp.set("status", params.status);
+        const qs = sp.toString();
+        return `/fleet/purchase-invoices${qs ? `?${qs}` : ""}`;
+      },
+      providesTags: ["PurchaseOrder"],
+    }),
+
+    recordPurchaseInvoicePayment: builder.mutation<
+      ApiResponse<PurchaseInvoiceDto>,
+      {
+        invoiceId: string;
+        amount: number;
+        paymentMethod?: string;
+        bankAccountCode?: string | null;
+        referenceNo?: string | null;
+        paidAt?: string;
+        notes?: string | null;
+      }
+    >({
+      query: ({ invoiceId, ...body }) => ({
+        url: `/fleet/purchase-invoices/${invoiceId}/payments`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["PurchaseOrder", "Fleet"],
+    }),
+
+    createPurchaseInvoice: builder.mutation<
+      ApiResponse<PurchaseInvoiceDto>,
+      {
+        purchaseOrderId?: string | null;
+        vendorId?: string;
+        branchId?: string | null;
+        currency?: string;
+        subtotalAmount?: number;
+        vendorInvoiceRef?: string | null;
+        subject?: string | null;
+        issueDate?: string;
+        dueDate?: string | null;
+        discountType?: InvoiceDiscountType;
+        discountValue?: number;
+        taxRate?: number;
+        adjustmentAmount?: number;
+        adjustmentLabel?: string | null;
+        upfrontPaid?: number;
+        installmentsCount?: number;
+        paymentTermsSummary?: string | null;
+        notes?: string | null;
+        termsAndConditions?: string | null;
+        attachmentName?: string | null;
+        attachmentDataUrl?: string | null;
+        payableAccountCode?: string | null;
+        expenseAccountCode?: string | null;
+        adjustmentAccountCode?: string | null;
+        saveAsDraft?: boolean;
+        markAsPaid?: boolean;
+        paymentMethod?: string;
+        bankAccountCode?: string | null;
+        paymentReferenceNo?: string | null;
+      }
+    >({
+      query: (body) => ({
+        url: "/fleet/purchase-invoices",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["PurchaseOrder", "Fleet"],
+    }),
+
+    issuePurchaseInvoice: builder.mutation<
+      ApiResponse<PurchaseInvoiceDto>,
+      string
+    >({
+      query: (invoiceId) => ({
+        url: `/fleet/purchase-invoices/${invoiceId}/issue`,
+        method: "POST",
+      }),
+      invalidatesTags: ["PurchaseOrder", "Fleet"],
+    }),
+
+    sendPurchaseInvoiceEmail: builder.mutation<
+      ApiResponse<{ sent: boolean; toEmails: string[] }>,
+      {
+        invoiceId: string;
+        toEmail?: string;
+        toEmails?: string[];
+        customMessage?: string | null;
+        pdfBase64: string;
+        pdfFilename?: string;
+        invoiceUrl?: string;
+        locale?: "en" | "ar";
+      }
+    >({
+      query: ({ invoiceId, ...body }) => ({
+        url: `/fleet/purchase-invoices/${invoiceId}/send-email`,
+        method: "POST",
+        body,
+      }),
+    }),
+
+    listBankAccounts: builder.query<
+      ApiResponse<FinanceBankAccountDto[]>,
+      { accountType?: BankAccountType; activeOnly?: boolean } | void
+    >({
+      query: (params) => {
+        const sp = new URLSearchParams();
+        if (params?.accountType) sp.set("accountType", params.accountType);
+        if (params?.activeOnly) sp.set("activeOnly", "true");
+        const qs = sp.toString();
+        return `/fleet/bank-accounts${qs ? `?${qs}` : ""}`;
+      },
+      providesTags: ["BankAccount"],
+    }),
+
+    createBankAccount: builder.mutation<
+      ApiResponse<FinanceBankAccountDto>,
+      CreateBankAccountPayload
+    >({
+      query: (body) => ({
+        url: "/fleet/bank-accounts",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["BankAccount"],
+    }),
+
+    updateBankAccount: builder.mutation<
+      ApiResponse<FinanceBankAccountDto>,
+      UpdateBankAccountPayload
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/fleet/bank-accounts/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["BankAccount"],
+    }),
+
+    deleteBankAccount: builder.mutation<
+      ApiResponse<{ id: string; deleted: boolean }>,
+      string
+    >({
+      query: (id) => ({
+        url: `/fleet/bank-accounts/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["BankAccount"],
+    }),
+
+    getBankingOverview: builder.query<
+      ApiResponse<BankingOverviewDto>,
+      { days?: number; accountId?: string } | void
+    >({
+      query: (params) => {
+        const sp = new URLSearchParams();
+        if (params?.days) sp.set("days", String(params.days));
+        if (params?.accountId) sp.set("accountId", params.accountId);
+        const qs = sp.toString();
+        return `/fleet/bank-accounts/overview${qs ? `?${qs}` : ""}`;
+      },
+      providesTags: ["BankAccount", "PurchaseOrder"],
+    }),
+
+    listChartAccounts: builder.query<
+      ApiResponse<FinanceChartAccountDto[]>,
+      { category?: ChartAccountCategory; activeOnly?: boolean } | void
+    >({
+      query: (params) => {
+        const sp = new URLSearchParams();
+        if (params?.category) sp.set("category", params.category);
+        if (params?.activeOnly) sp.set("activeOnly", "true");
+        const qs = sp.toString();
+        return `/fleet/chart-of-accounts${qs ? `?${qs}` : ""}`;
+      },
+      providesTags: ["ChartAccount"],
+    }),
+
+    createChartAccount: builder.mutation<
+      ApiResponse<FinanceChartAccountDto>,
+      CreateChartAccountPayload
+    >({
+      query: (body) => ({
+        url: "/fleet/chart-of-accounts",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["ChartAccount"],
+    }),
+
+    updateChartAccount: builder.mutation<
+      ApiResponse<FinanceChartAccountDto>,
+      UpdateChartAccountPayload
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/fleet/chart-of-accounts/${id}`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["ChartAccount"],
+    }),
+
+    deleteChartAccount: builder.mutation<
+      ApiResponse<{ id: string; deleted: boolean }>,
+      string
+    >({
+      query: (id) => ({
+        url: `/fleet/chart-of-accounts/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["ChartAccount"],
+    }),
+
+    getChartAccountDetail: builder.query<
+      ApiResponse<ChartAccountDetailDto>,
+      string
+    >({
+      query: (accountId) => `/fleet/chart-of-accounts/${accountId}/transactions`,
+      providesTags: ["ChartAccount", "PurchaseOrder"],
+    }),
+
+    convertPurchaseOrderToInvoice: builder.mutation<
+      ApiResponse<PurchaseInvoiceDto>,
+      {
+        poId: string;
+        vendorInvoiceRef?: string | null;
+        subject?: string | null;
+        issueDate?: string;
+        dueDate?: string | null;
+        discountType?: InvoiceDiscountType;
+        discountValue?: number;
+        taxRate?: number;
+        adjustmentAmount?: number;
+        adjustmentLabel?: string | null;
+        upfrontPaid?: number;
+        installmentsCount?: number;
+        paymentTermsSummary?: string | null;
+        notes?: string | null;
+        termsAndConditions?: string | null;
+        attachmentName?: string | null;
+        attachmentDataUrl?: string | null;
+        payableAccountCode?: string | null;
+        expenseAccountCode?: string | null;
+        adjustmentAccountCode?: string | null;
+        saveAsDraft?: boolean;
+        markAsPaid?: boolean;
+        paymentMethod?: string;
+        bankAccountCode?: string | null;
+        paymentReferenceNo?: string | null;
+      }
+    >({
+      query: ({ poId, ...body }) => ({
+        url: `/fleet/purchase-orders/${poId}/convert-to-invoice`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["PurchaseOrder", "Fleet"],
     }),
 
     // --- Vehicles ---
@@ -2053,6 +2510,12 @@ export const {
   useListVehiclesQuery,
   useGetVehicleQuery,
   useGetPurchaseOrderQuery,
+  useListPurchaseInvoicesQuery,
+  useRecordPurchaseInvoicePaymentMutation,
+  useCreatePurchaseInvoiceMutation,
+  useIssuePurchaseInvoiceMutation,
+  useSendPurchaseInvoiceEmailMutation,
+  useConvertPurchaseOrderToInvoiceMutation,
   useCreateVehicleMutation,
   useUpdateVehicleMutation,
   useUpdateVehicleStatusMutation,
@@ -2079,4 +2542,14 @@ export const {
   useUpdateReservationStatusMutation,
   useGetReservationAvailableVehiclesQuery,
   useConvertReservationToContractMutation,
+  useListBankAccountsQuery,
+  useCreateBankAccountMutation,
+  useUpdateBankAccountMutation,
+  useDeleteBankAccountMutation,
+  useGetBankingOverviewQuery,
+  useListChartAccountsQuery,
+  useCreateChartAccountMutation,
+  useUpdateChartAccountMutation,
+  useDeleteChartAccountMutation,
+  useGetChartAccountDetailQuery,
 } = fleetApi;

@@ -15,6 +15,7 @@ export type WorkspaceSectionId =
 export interface PendingFleetReceiveContext {
   purchaseOrderId: string;
   itemId: string;
+  assetCode?: string;
   variantId: string;
   branchId?: string;
   poNumber?: string;

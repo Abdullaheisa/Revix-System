@@ -79,6 +79,7 @@ export const ConvertPoVehiclePage: React.FC<ConvertPoVehiclePageProps> = ({ lang
   const effectivePoId = pendingReceive?.purchaseOrderId || activePo?.id || "";
   const effectiveItemId = pendingReceive?.itemId || fallbackPoItem?.id || "";
   const effectiveVariantId = pendingReceive?.variantId || fallbackPoItem?.variantId || "";
+  const presetAssetCode = (pendingReceive?.assetCode || fallbackPoItem?.assetCode || "").trim();
   const presetVin = (pendingReceive?.vin || fallbackPoItem?.vin || "").trim().toUpperCase();
   const presetColor = (pendingReceive?.color || fallbackPoItem?.color || "White").trim();
 
@@ -228,9 +229,17 @@ export const ConvertPoVehiclePage: React.FC<ConvertPoVehiclePageProps> = ({ lang
           </button>
           <div className="min-w-0">
             <h1 className="text-lg font-semibold text-revix-dark sm:text-xl truncate">
-              {isAr ? "استلام وتحويل السيارة للأصول" : "Receive Vehicle to Fleet"}
+              {isAr ? "استلام وتحويل الفارين إلى أصل بالأسطول" : "Convert Ordered Variant to Fleet Asset"}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-revix-secondary">
+              {presetAssetCode && (
+                <>
+                  <span className="rounded border border-revix-primary/25 bg-revix-primary/10 px-2 py-0.5 font-mono text-xs font-bold text-revix-primary" dir="ltr">
+                    Asset ID: {presetAssetCode}
+                  </span>
+                  <span className="text-revix-border">•</span>
+                </>
+              )}
               <span className="font-medium text-revix-dark">{variantTitle}</span>
               {vin && (
                 <>
@@ -289,7 +298,21 @@ export const ConvertPoVehiclePage: React.FC<ConvertPoVehiclePageProps> = ({ lang
 
       {/* Compact Essential Form */}
       <div className="min-h-0 flex-initial overflow-y-auto rounded-xl border border-revix-border bg-revix-white p-6 text-[13px] space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <div className={`grid grid-cols-1 gap-5 ${presetAssetCode ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
+          {presetAssetCode && (
+            <div>
+              <label className="block text-[13px] font-medium text-revix-dark mb-1.5">
+                {isAr ? "معرّف الأصل (Asset ID)" : "Asset ID"}
+              </label>
+              <input
+                type="text"
+                readOnly
+                value={presetAssetCode}
+                dir="ltr"
+                className="h-10 w-full cursor-not-allowed rounded-lg border border-revix-primary/30 bg-revix-primary/5 px-3.5 font-mono text-[13px] font-bold text-revix-primary"
+              />
+            </div>
+          )}
           <div>
             <label className="block text-[13px] font-medium text-revix-dark mb-1.5">
               {isAr ? "رقم اللوحة *" : "License Plate *"}
