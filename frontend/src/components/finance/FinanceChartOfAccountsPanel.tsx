@@ -586,23 +586,24 @@ export function FinanceChartOfAccountsPanel({ isRtl }: FinanceChartOfAccountsPan
           <thead>
             <tr className="border-b border-revix-border/80 bg-revix-surface/50 text-[10.5px] font-bold uppercase tracking-wide text-revix-muted">
               <th className="px-4 py-2.5 text-start">{isRtl ? "اسم الحساب" : "Account Name"}</th>
-              <th className="px-3 py-2.5 text-start w-28">{isRtl ? "رمز الحساب" : "Account Code"}</th>
-              <th className="px-3 py-2.5 text-start w-48">{isRtl ? "نوع الحساب" : "Account Type"}</th>
-              <th className="px-3 py-2.5 text-start w-48">{isRtl ? "الحساب الأب" : "Parent Account"}</th>
-              <th className="px-3 py-2.5 text-start w-28">{isRtl ? "الحالة" : "Status"}</th>
-              <th className="px-4 py-2.5 text-end w-36">{isRtl ? "الإجراءات" : "Actions"}</th>
+              <th className="px-3 py-2.5 text-start w-28 whitespace-nowrap">{isRtl ? "رمز الحساب" : "Code"}</th>
+              <th className="px-3 py-2.5 text-start w-32 whitespace-nowrap">{isRtl ? "التصنيف" : "Category"}</th>
+              <th className="px-3 py-2.5 text-start w-52 whitespace-nowrap">{isRtl ? "نوع الحساب" : "Account Type"}</th>
+              <th className="px-3 py-2.5 text-start w-40 whitespace-nowrap">{isRtl ? "الحساب الأب" : "Parent"}</th>
+              <th className="px-3 py-2.5 text-start w-28 whitespace-nowrap">{isRtl ? "الحالة" : "Status"}</th>
+              <th className="px-4 py-2.5 text-end w-28 whitespace-nowrap">{isRtl ? "الإجراءات" : "Actions"}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-revix-border/60">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-xs text-revix-muted">
+                <td colSpan={7} className="px-4 py-10 text-center text-xs text-revix-muted">
                   {isRtl ? "جاري تحميل دليل الحسابات..." : "Loading chart of accounts..."}
                 </td>
               </tr>
             ) : filteredAccounts.length === 0 ? (
               <TableEmptyRow
-                colSpan={6}
+                colSpan={7}
                 title={isRtl ? "لا توجد حسابات مطابقة" : "No matching accounts"}
                 description={
                   isRtl
@@ -625,16 +626,16 @@ export function FinanceChartOfAccountsPanel({ isRtl }: FinanceChartOfAccountsPan
                         {acc.isSystem ? (
                           <span
                             title={isRtl ? "حساب نظام أساسي" : "System account"}
-                            className="text-revix-muted"
+                            className="shrink-0 text-revix-muted"
                           >
                             <RevixIcon name="shield" size={13} />
                           </span>
                         ) : (
-                          <span className="size-1.5 rounded-full bg-revix-primary/60" />
+                          <span className="size-1.5 shrink-0 rounded-full bg-revix-primary/60" />
                         )}
-                        <span className="font-semibold text-revix-dark">{acc.accountName}</span>
+                        <span className="truncate font-semibold text-revix-dark">{acc.accountName}</span>
                         {acc.isWatchlist && (
-                          <span className="rounded-full bg-revix-primary/10 px-2 py-0.5 text-[10px] font-bold text-revix-primary">
+                          <span className="shrink-0 rounded-full bg-revix-primary/10 px-2 py-0.5 text-[10px] font-bold text-revix-primary">
                             {isRtl ? "متابعة" : "Watchlist"}
                           </span>
                         )}
@@ -646,52 +647,66 @@ export function FinanceChartOfAccountsPanel({ isRtl }: FinanceChartOfAccountsPan
                       )}
                     </td>
 
-                    <td className="px-3 py-2.5 font-mono font-semibold text-revix-dark">
-                      {acc.accountCode || "—"}
-                    </td>
-
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-revix-dark">
-                          {isRtl ? typeMeta.labelAr : typeMeta.labelEn}
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      {acc.accountCode ? (
+                        <span className="inline-flex rounded-md border border-revix-border/70 bg-revix-surface/60 px-2 py-0.5 font-mono text-[11px] font-semibold text-revix-dark">
+                          {acc.accountCode}
                         </span>
-                        <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${catMeta.badgeClass}`}>
-                          {isRtl ? catMeta.ar : catMeta.en}
-                        </span>
-                      </div>
+                      ) : (
+                        <span className="text-revix-muted">—</span>
+                      )}
                     </td>
 
-                    <td className="px-3 py-2.5 text-revix-secondary">
-                      {acc.parentAccountName || "—"}
-                    </td>
-
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          acc.isActive
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {acc.isActive ? (isRtl ? "نشط" : "Active") : isRtl ? "معطل" : "Inactive"}
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <span className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-semibold ${catMeta.badgeClass}`}>
+                        {isRtl ? catMeta.ar : catMeta.en}
                       </span>
                     </td>
 
-                    <td className="px-4 py-2.5 text-end" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-3 py-2.5 whitespace-nowrap font-medium text-revix-dark">
+                      {isRtl ? typeMeta.labelAr : typeMeta.labelEn}
+                    </td>
+
+                    <td className="px-3 py-2.5 whitespace-nowrap text-revix-secondary">
+                      {acc.parentAccountName || "—"}
+                    </td>
+
+                    <td className="px-3 py-2.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleActive(acc)}
+                        title={
+                          acc.isActive
+                            ? isRtl
+                              ? "اضغط للتعطيل"
+                              : "Click to disable"
+                            : isRtl
+                              ? "اضغط للتفعيل"
+                              : "Click to enable"
+                        }
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                          acc.isActive
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        <span
+                          className={`size-1.5 rounded-full ${
+                            acc.isActive ? "bg-emerald-500" : "bg-slate-400"
+                          }`}
+                        />
+                        <span>{acc.isActive ? (isRtl ? "نشط" : "Active") : isRtl ? "معطل" : "Inactive"}</span>
+                      </button>
+                    </td>
+
+                    <td className="px-4 py-2.5 text-end whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openEditModal(acc)}
-                          className="cursor-pointer rounded-md border border-revix-border bg-white px-2 py-1 text-[11px] font-semibold text-revix-dark hover:bg-revix-surface"
+                          className="cursor-pointer rounded-md border border-revix-border bg-white px-2.5 py-1 text-[11px] font-semibold text-revix-dark hover:bg-revix-surface"
                         >
                           {isRtl ? "تعديل" : "Edit"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleActive(acc)}
-                          className="cursor-pointer rounded-md border border-revix-border bg-white px-2 py-1 text-[11px] font-semibold text-revix-secondary hover:bg-revix-surface"
-                        >
-                          {acc.isActive ? (isRtl ? "تعطيل" : "Disable") : isRtl ? "تفعيل" : "Enable"}
                         </button>
                         {!acc.isSystem && (
                           confirmDeleteId === acc.id ? (
@@ -717,7 +732,7 @@ export function FinanceChartOfAccountsPanel({ isRtl }: FinanceChartOfAccountsPan
                               type="button"
                               onClick={() => setConfirmDeleteId(acc.id)}
                               aria-label={isRtl ? "حذف الحساب" : "Delete account"}
-                              className="cursor-pointer rounded-md p-1 text-revix-muted hover:bg-red-50 hover:text-red-600"
+                              className="cursor-pointer rounded-md p-1.5 text-revix-muted hover:bg-red-50 hover:text-red-600"
                             >
                               <RevixIcon name="trash-2" size={13} />
                             </button>
