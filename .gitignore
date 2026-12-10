@@ -74,3 +74,13 @@ coverage/
 
 # Reference / Archived backups
 /backend-reference/
+
+# Internal docs, business plans, and design handoff assets (not needed to run code)
+/revix-design-assets/
+/revix-system-page-handoff/
+/docs/
+/PARTNER_AVAILABILITY_TECHNICAL_GUIDE.md
+/Revix_Pricing_and_Cost_Plan.docx
+/Revix_System_Business_Concept.md
+/REVIX_SYSTEM_FULL_OVERVIEW.md
+/SYSTEM_USER_GUIDE.md
