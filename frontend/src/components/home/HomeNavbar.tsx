@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
+import { ResponsiveContainer } from "@/components/shared/ResponsiveContainer";
 import { IconButton } from "@/components/ui/IconButton";
 import { RevixIcon } from "@/components/ui/RevixIcons";
 import type { HomeNavCopy } from "@/components/home/types";
@@ -124,81 +125,79 @@ export function HomeNavbar({ nav }: HomeNavbarProps) {
   }, [isMobileMenuOpen]);
 
   return (
-    <header className="revix-anim-nav pointer-events-auto relative mx-auto w-full max-w-[1160px]">
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-revix-border/80 bg-revix-white/95 px-3 py-1.5 shadow-[0_6px_22px_-6px_rgba(12,57,32,0.08)] backdrop-blur-md sm:px-5 lg:gap-4 lg:rounded-full">
-        <div className="flex min-w-0 shrink-0 items-center justify-start">
-          <a
-            href="#top"
-            aria-label={nav.brandAriaLabel}
-            className="inline-flex min-h-[42px] items-center rounded-full px-1.5 transition-opacity duration-[var(--duration-fast)] hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary whitespace-nowrap"
-          >
-            <RevixWordmark
-              alt={nav.brandName}
-              descriptor={nav.brandDescriptor}
-              className="h-[20px] sm:h-[22px]"
-            />
-          </a>
-        </div>
-
-        <nav
-          aria-label={nav.primaryNavLabel}
-          className="hidden lg:flex items-center justify-center gap-0.5"
-        >
-          {navItems.map((item) => (
+    <header className="pointer-events-auto w-full border-b border-[#E1E8E3] bg-white/95 text-[#12351F] backdrop-blur-md">
+      <ResponsiveContainer>
+        <div className="flex h-16 items-center justify-between gap-4">
+          <div className="flex min-w-0 shrink-0 items-center">
             <a
-              key={item.key}
-              href={item.href}
-              className="inline-flex min-h-[38px] items-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-medium text-revix-secondary transition-colors duration-[var(--duration-fast)] hover:bg-revix-tint/85 hover:text-revix-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
+              href="#top"
+              aria-label={nav.brandAriaLabel}
+              className="inline-flex items-center rounded-md py-1 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14532D] whitespace-nowrap"
             >
-              {item.label}
+              <RevixWordmark
+                alt={nav.brandName}
+                descriptor={nav.brandDescriptor}
+                className="h-[20px] sm:h-[22px]"
+              />
             </a>
-          ))}
-        </nav>
-
-        <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2">
-          <LanguageSwitcher className="shrink-0" />
-
-          <div className="hidden lg:flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="mx-0.5 h-4 w-px bg-revix-border"
-            />
-            <Link
-              href="/login"
-              className="inline-flex min-h-[38px] items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-semibold text-revix-dark transition-colors duration-[var(--duration-fast)] hover:bg-revix-tint hover:text-revix-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
-            >
-              {nav.login}
-            </Link>
-            <Link
-              href="/signup"
-              className="inline-flex min-h-[38px] items-center justify-center whitespace-nowrap rounded-full border border-revix-primary bg-revix-primary px-4 py-1.5 text-[13.5px] font-semibold text-revix-white shadow-xs transition-[background-color,border-color,box-shadow,transform] duration-[var(--duration-fast)] hover:-translate-y-0.5 hover:bg-revix-primary-hover hover:border-revix-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary motion-reduce:transform-none"
-            >
-              {nav.createAccount}
-            </Link>
           </div>
 
-          <IconButton
-            ref={menuButtonRef}
-            aria-label={isMobileMenuOpen ? nav.closeMenu : nav.openMenu}
-            aria-expanded={isMobileMenuOpen}
-            aria-controls={drawerId}
-            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-            className="lg:hidden rounded-full"
+          <nav
+            aria-label={nav.primaryNavLabel}
+            className="hidden lg:flex items-center gap-1"
           >
-            <RevixIcon
-              name={isMobileMenuOpen ? "close" : "menu"}
-              size={20}
-            />
-          </IconButton>
+            {navItems.map((item) => (
+              <a
+                key={item.key}
+                href={item.href}
+                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg px-3.5 text-[13.5px] font-medium text-[#3A463F] transition-colors hover:bg-[#EDF1EE]/70 hover:text-[#0E3B20] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14532D]"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-2.5">
+            <LanguageSwitcher className="shrink-0" />
+
+            <div className="hidden lg:flex items-center gap-2">
+              <Link
+                href="/login"
+                className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-[13.5px] font-medium text-[#3A463F] transition-colors hover:bg-[#EDF1EE]/70 hover:text-[#0E3B20] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14532D]"
+              >
+                {nav.login}
+              </Link>
+              <Link
+                href="/signup"
+                className="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-full bg-[#14532D] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#0E3B20] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14532D]"
+              >
+                {nav.createAccount}
+              </Link>
+            </div>
+
+            <IconButton
+              ref={menuButtonRef}
+              aria-label={isMobileMenuOpen ? nav.closeMenu : nav.openMenu}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls={drawerId}
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              className="lg:hidden rounded-lg text-gray-700 hover:bg-gray-100"
+            >
+              <RevixIcon
+                name={isMobileMenuOpen ? "close" : "menu"}
+                size={20}
+              />
+            </IconButton>
+          </div>
         </div>
-      </div>
+      </ResponsiveContainer>
 
       {isMobileMenuOpen ? (
         <>
           <div
             aria-hidden="true"
             onClick={() => setIsMobileMenuOpen(false)}
-            className="fixed inset-0 z-40 bg-revix-dark/25 backdrop-blur-[1px] lg:hidden"
+            className="fixed inset-0 z-40 bg-gray-950/30 backdrop-blur-xs lg:hidden"
           />
 
           <div
@@ -207,21 +206,19 @@ export function HomeNavbar({ nav }: HomeNavbarProps) {
             role="dialog"
             aria-modal="true"
             aria-label={nav.mobileDrawerLabel}
-            className="fixed inset-x-3 top-4 z-50 mx-auto max-w-[460px] rounded-card border border-revix-border bg-revix-white p-4 shadow-dialog sm:inset-x-6 lg:hidden"
+            className="fixed inset-x-3 top-3 z-50 mx-auto max-w-[460px] rounded-xl border border-gray-200 bg-white p-4 shadow-xl sm:inset-x-6 lg:hidden"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-revix-border pb-3">
-              <div className="flex items-center min-w-0">
-                <RevixWordmark
-                  alt={nav.brandName}
-                  descriptor={nav.brandDescriptor}
-                  className="h-[20px]"
-                />
-              </div>
-
+            <div className="flex items-center justify-between gap-3 border-b border-gray-100 pb-3">
+              <RevixWordmark
+                alt={nav.brandName}
+                descriptor={nav.brandDescriptor}
+                className="h-[20px]"
+              />
               <IconButton
                 ref={closeButtonRef}
                 aria-label={nav.closeMenu}
                 onClick={() => setIsMobileMenuOpen(false)}
+                className="rounded-lg"
               >
                 <RevixIcon name="close" size={20} />
               </IconButton>
@@ -233,30 +230,30 @@ export function HomeNavbar({ nav }: HomeNavbarProps) {
                   key={item.key}
                   href={item.href}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex min-h-[44px] w-full items-center justify-between rounded-control px-3 py-2.5 text-start text-[15px] font-medium text-revix-dark transition-colors duration-[var(--duration-fast)] hover:bg-revix-tint hover:text-revix-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
+                  className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 py-2 text-start text-[15px] font-medium text-gray-800 transition-colors hover:bg-gray-50"
                 >
                   <span>{item.label}</span>
                   <RevixIcon
                     name="chevron-down"
                     size={16}
-                    className="-rotate-90 rtl:rotate-90 text-revix-secondary"
+                    className="-rotate-90 rtl:rotate-90 text-gray-400"
                   />
                 </a>
               ))}
             </nav>
 
-            <div className="mt-4 flex flex-col gap-2.5 border-t border-revix-border pt-4">
+            <div className="mt-4 flex flex-col gap-2.5 border-t border-gray-100 pt-4">
               <Link
                 href="/login"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-full border border-revix-border bg-revix-white px-4 py-2.5 text-[14px] font-semibold text-revix-primary transition-colors duration-[var(--duration-fast)] hover:bg-revix-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
+                className="flex min-h-[44px] w-full items-center justify-center rounded-lg border border-gray-200 px-4 text-[14px] font-semibold text-gray-800 transition-colors hover:bg-gray-50"
               >
                 {nav.login}
               </Link>
               <Link
                 href="/signup"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-full border border-revix-primary bg-revix-primary px-4 py-2.5 text-[14px] font-semibold text-revix-white transition-colors duration-[var(--duration-fast)] hover:bg-revix-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
+                className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#14532D] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#0F3F22]"
               >
                 {nav.createAccount}
               </Link>

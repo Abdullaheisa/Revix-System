@@ -13,6 +13,7 @@ import { SUPPORTED_COUNTRIES } from "@/lib/workspace/countryCatalog";
 import {
   useCreateInvitationMutation,
   useGetTeamOverviewQuery,
+  useResendInvitationMutation,
   useRevokeInvitationMutation,
   useUpdateMemberMutation,
   type MembershipStatus,
@@ -32,6 +33,8 @@ export function TeamMembersPanel({ isRtl, membership }: TeamMembersPanelProps) {
     useCreateInvitationMutation();
   const [revokeInvitation, { isLoading: isRevoking }] =
     useRevokeInvitationMutation();
+  const [resendInvitation, { isLoading: isResending }] =
+    useResendInvitationMutation();
   const [updateMember, { isLoading: isUpdatingMember }] =
     useUpdateMemberMutation();
 
@@ -591,14 +594,29 @@ export function TeamMembersPanel({ isRtl, membership }: TeamMembersPanelProps) {
                     {canInvite ? (
                       <td className="px-4 py-3 text-end">
                         {inv.status === "pending" ? (
-                          <button
-                            type="button"
-                            disabled={isRevoking}
-                            onClick={() => void revokeInvitation(inv.id)}
-                            className="inline-flex h-[30px] cursor-pointer items-center rounded-[6px] border border-red-200 px-2.5 text-[12px] font-medium text-revix-error transition-colors hover:bg-red-50 disabled:opacity-60"
-                          >
-                            {isRtl ? "إلغاء الدعوة" : "Revoke"}
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isResending}
+                              onClick={() =>
+                                void resendInvitation({
+                                  invitationId: inv.id,
+                                  locale: isRtl ? "ar" : "en",
+                                })
+                              }
+                              className="inline-flex h-[30px] cursor-pointer items-center rounded-[6px] border border-revix-border px-2.5 text-[12px] font-medium text-revix-primary transition-colors hover:bg-revix-surface disabled:opacity-60"
+                            >
+                              {isRtl ? "إعادة إرسال" : "Resend"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isRevoking}
+                              onClick={() => void revokeInvitation(inv.id)}
+                              className="inline-flex h-[30px] cursor-pointer items-center rounded-[6px] border border-red-200 px-2.5 text-[12px] font-medium text-revix-error transition-colors hover:bg-red-50 disabled:opacity-60"
+                            >
+                              {isRtl ? "إلغاء الدعوة" : "Revoke"}
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[12px] text-revix-disabled">
                             —

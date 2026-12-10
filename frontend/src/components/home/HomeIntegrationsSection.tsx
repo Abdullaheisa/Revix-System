@@ -1,5 +1,4 @@
 import { ResponsiveContainer } from "@/components/shared/ResponsiveContainer";
-import { ScrollReveal } from "@/components/shared/ScrollReveal";
 import { RevixIcon, type RevixIconName } from "@/components/ui/RevixIcons";
 import type { HomeIntegrationsCopy } from "@/components/home/types";
 
@@ -31,89 +30,63 @@ export function HomeIntegrationsSection({
   return (
     <section
       id="integrations"
-      className="border-t border-revix-border/75 bg-revix-white py-9 sm:py-11 lg:py-12 scroll-mt-24"
+      className="border-t border-gray-200 bg-[#F8FAF9] py-16 sm:py-24 scroll-mt-20"
     >
       <ResponsiveContainer>
-        <ScrollReveal
-          direction="up"
-          distance={38}
-          duration={820}
-          className="max-w-[680px]"
-        >
-          <p className="text-[12.5px] font-semibold tracking-wide text-revix-primary">
-            {integrations.eyebrow}
-          </p>
-          <h2 className="revix-heading-h2 mt-2 text-[clamp(1.65rem,3vw,2.35rem)] leading-[1.16] text-revix-dark">
-            {integrations.headline}
-          </h2>
-          <p className="revix-body-lg mt-3 text-revix-secondary">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="max-w-[660px]">
+            <p className="text-[13.5px] font-semibold text-[#14532D]">
+              {integrations.eyebrow}
+            </p>
+            <h2 className="mt-2 text-[clamp(1.75rem,3.4vw,2.6rem)] font-extrabold leading-[1.15] tracking-[-0.025em] text-gray-900">
+              {integrations.headline}
+            </h2>
+          </div>
+          <p className="max-w-[460px] text-[15.5px] leading-[1.7] text-gray-600">
             {integrations.description}
           </p>
-        </ScrollReveal>
+        </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-5">
-          {cards.map((card, index) => (
-            <ScrollReveal
+        <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+          {cards.map((card) => (
+            <div
               key={card.title}
-              direction="up"
-              delay={index * 150}
-              distance={44}
-              duration={820}
-              className="h-full"
+              className="rounded-xl border border-gray-200 bg-white p-6 transition-colors hover:border-[#14532D]/35"
             >
-              <div className="h-full rounded-card border border-revix-border bg-revix-surface/50 p-6 transition-[transform,box-shadow] duration-[var(--duration-fast)] hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-10 w-10 items-center justify-center rounded-award bg-revix-tint text-revix-primary"
-                  >
-                    <RevixIcon name={card.icon} size={20} />
-                  </span>
-                  <span className="inline-flex items-center rounded-full border border-revix-primary/20 bg-revix-white px-2.5 py-0.5 text-[11px] font-semibold text-revix-primary">
-                    {integrations.plannedBadge}
-                  </span>
-                </div>
-
-                <h3 className="mt-4 text-[17.5px] font-bold text-revix-dark">
-                  {card.title}
-                </h3>
-                <p className="mt-2 text-[14px] leading-[1.6] text-revix-secondary">
-                  {card.desc}
-                </p>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#14532D]/10 text-[#14532D]">
+                  <RevixIcon name={card.icon} size={20} />
+                </span>
+                <span className="rounded-md bg-gray-100 px-2.5 py-1 text-[11.5px] font-medium text-gray-600">
+                  {integrations.plannedBadge}
+                </span>
               </div>
-            </ScrollReveal>
+              <h3 className="mt-5 text-[18px] font-bold text-gray-900">
+                {card.title}
+              </h3>
+              <p className="mt-2 text-[14.5px] leading-[1.65] text-gray-600">
+                {card.desc}
+              </p>
+            </div>
           ))}
         </div>
 
-        {/* Modest Notifications Future-Capabilities Note */}
-        <ScrollReveal
-          direction="up"
-          delay={260}
-          distance={30}
-          duration={800}
-          className="mt-4 flex flex-col gap-3 rounded-card border border-revix-border bg-revix-surface/75 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-revix-tint text-revix-primary"
-            >
-              <RevixIcon name="mail" size={16} />
+        <div className="mt-6 flex flex-col gap-3 rounded-xl border border-gray-200 bg-white px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#14532D]/10 text-[#14532D]">
+              <RevixIcon name="activity" size={17} />
             </span>
-            <div>
-              <p className="text-[14px] font-bold text-revix-dark">
-                {integrations.notificationsTitle}
-              </p>
-              <p className="mt-0.5 text-[13.5px] leading-[1.55] text-revix-secondary">
-                {integrations.notificationsNote}
-              </p>
-            </div>
+            <p className="text-[14.5px] text-gray-700">
+              <span className="font-semibold text-gray-900">
+                {integrations.notificationsTitle}:
+              </span>{" "}
+              {integrations.notificationsNote}
+            </p>
           </div>
-
-          <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-revix-primary/20 bg-revix-white px-2.5 py-0.5 text-[11px] font-semibold text-revix-primary">
+          <span className="w-fit shrink-0 rounded-md bg-gray-100 px-2.5 py-1 text-[11.5px] font-medium text-gray-600">
             {integrations.plannedBadge}
           </span>
-        </ScrollReveal>
+        </div>
       </ResponsiveContainer>
     </section>
   );

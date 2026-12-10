@@ -3,25 +3,19 @@
 import { useLocale, useTranslations } from "next-intl";
 import { HomeNavbar } from "@/components/home/HomeNavbar";
 import { HomeHeroSection } from "@/components/home/HomeHeroSection";
-import { HomePlatformSection } from "@/components/home/HomePlatformSection";
-import { HomeTimelineSection } from "@/components/home/HomeTimelineSection";
+import { HomeProblemSection } from "@/components/home/HomeProblemSection";
+import { HomeBranchesSection } from "@/components/home/HomeBranchesSection";
+import { HomeComparisonSection } from "@/components/home/HomeComparisonSection";
+import { HomeVehicleFileSection } from "@/components/home/HomeVehicleFileSection";
 import { HomeNetworkSection } from "@/components/home/HomeNetworkSection";
-import { HomeIntegrationsSection } from "@/components/home/HomeIntegrationsSection";
-import { HomePricingSection } from "@/components/home/HomePricingSection";
-import { HomeFaqSection } from "@/components/home/HomeFaqSection";
+import { HomeCloseSection } from "@/components/home/HomeCloseSection";
 import { WebMcpRegistrar } from "@/components/agent/WebMcpRegistrar";
+import { RevixSystemIntroSplash } from "@/components/shared/RevixSystemIntroSplash";
 import type {
-  HomeCtaBannerCopy,
-  HomeFaqCopy,
-  HomeFooterCopy,
   HomeHeroCopy,
   HomeHeroPreviewCopy,
-  HomeIntegrationsCopy,
   HomeNavCopy,
   HomeNetworksCopy,
-  HomePlansCopy,
-  HomePlatformCopy,
-  HomeTimelineCopy,
 } from "@/components/home/types";
 
 export function HomePage() {
@@ -111,83 +105,6 @@ export function HomePage() {
     },
   };
 
-  const platform: HomePlatformCopy = {
-    headlineLineOne: t("platform.headlineLineOne"),
-    headlineLineTwo: t("platform.headlineLineTwo"),
-    description: t("platform.description"),
-    pillars: {
-      p1Title: t("platform.pillars.p1Title"),
-      p1Desc: t("platform.pillars.p1Desc"),
-      p2Title: t("platform.pillars.p2Title"),
-      p2Desc: t("platform.pillars.p2Desc"),
-      p3Title: t("platform.pillars.p3Title"),
-      p3Desc: t("platform.pillars.p3Desc"),
-    },
-  };
-
-  const timeline: HomeTimelineCopy = {
-    eyebrow: t("timeline.eyebrow"),
-    headline: t("timeline.headline"),
-    description: t("timeline.description"),
-    steps: {
-      s1: t("timeline.steps.s1"),
-      s2: t("timeline.steps.s2"),
-      s3: t("timeline.steps.s3"),
-      s4: t("timeline.steps.s4"),
-    },
-    board: {
-      title: t("timeline.board.title"),
-      subtitle: t("timeline.board.subtitle"),
-      sampleBadge: t("timeline.board.sampleBadge"),
-      legendAvailable: t("timeline.board.legendAvailable"),
-      legendReserved: t("timeline.board.legendReserved"),
-      legendOnRent: t("timeline.board.legendOnRent"),
-      legendMaintenance: t("timeline.board.legendMaintenance"),
-      bookingQueueStatus: t("timeline.board.bookingQueueStatus"),
-      vehicleColLabel: t("timeline.board.vehicleColLabel"),
-      sidebar: {
-        overview: t("timeline.board.sidebar.overview"),
-        sales: t("timeline.board.sidebar.sales"),
-        operations: t("timeline.board.sidebar.operations"),
-        timeline: t("timeline.board.sidebar.timeline"),
-        finance: t("timeline.board.sidebar.finance"),
-        settings: t("timeline.board.sidebar.settings"),
-      },
-      days: {
-        mon: t("timeline.board.days.mon"),
-        tue: t("timeline.board.days.tue"),
-        wed: t("timeline.board.days.wed"),
-        thu: t("timeline.board.days.thu"),
-        fri: t("timeline.board.days.fri"),
-        sat: t("timeline.board.days.sat"),
-        sun: t("timeline.board.days.sun"),
-      },
-      groups: {
-        compact: t("timeline.board.groups.compact"),
-        suv: t("timeline.board.groups.suv"),
-      },
-      vehicles: {
-        g1r1Model: t("timeline.board.vehicles.g1r1Model"),
-        g1r1Plate: t("timeline.board.vehicles.g1r1Plate"),
-        g1r1Bar: t("timeline.board.vehicles.g1r1Bar"),
-        g1r2Model: t("timeline.board.vehicles.g1r2Model"),
-        g1r2Plate: t("timeline.board.vehicles.g1r2Plate"),
-        g1r2BarOne: t("timeline.board.vehicles.g1r2BarOne"),
-        g1r2BarTwo: t("timeline.board.vehicles.g1r2BarTwo"),
-        g1r3Model: t("timeline.board.vehicles.g1r3Model"),
-        g1r3Plate: t("timeline.board.vehicles.g1r3Plate"),
-        g1r3Bar: t("timeline.board.vehicles.g1r3Bar"),
-        g2r1Model: t("timeline.board.vehicles.g2r1Model"),
-        g2r1Plate: t("timeline.board.vehicles.g2r1Plate"),
-        g2r1BarOne: t("timeline.board.vehicles.g2r1BarOne"),
-        g2r1BarTwo: t("timeline.board.vehicles.g2r1BarTwo"),
-        g2r2Model: t("timeline.board.vehicles.g2r2Model"),
-        g2r2Plate: t("timeline.board.vehicles.g2r2Plate"),
-        g2r2Bar: t("timeline.board.vehicles.g2r2Bar"),
-      },
-    },
-  };
-
   const networks: HomeNetworksCopy = {
     eyebrow: t("networks.eyebrow"),
     headline: t("networks.headline"),
@@ -218,97 +135,22 @@ export function HomePage() {
     },
   };
 
-  const integrations: HomeIntegrationsCopy = {
-    eyebrow: t("integrations.eyebrow"),
-    headline: t("integrations.headline"),
-    description: t("integrations.description"),
-    plannedBadge: t("integrations.plannedBadge"),
-    cards: {
-      c1Title: t("integrations.cards.c1Title"),
-      c1Desc: t("integrations.cards.c1Desc"),
-      c2Title: t("integrations.cards.c2Title"),
-      c2Desc: t("integrations.cards.c2Desc"),
-      c3Title: t("integrations.cards.c3Title"),
-      c3Desc: t("integrations.cards.c3Desc"),
-    },
-    notificationsTitle: t("integrations.notificationsTitle"),
-    notificationsNote: t("integrations.notificationsNote"),
-  };
-
-  const plans: HomePlansCopy = {
-    eyebrow: t("plans.eyebrow"),
-    headline: t("plans.headline"),
-    description: t("plans.description"),
-    priceLabel: t("plans.priceLabel"),
-    footnote: t("plans.footnote"),
-    cards: {
-      independentTitle: t("plans.cards.independentTitle"),
-      independentDesc: t("plans.cards.independentDesc"),
-      networkTitle: t("plans.cards.networkTitle"),
-      networkDesc: t("plans.cards.networkDesc"),
-    },
-  };
-
-  const faq: HomeFaqCopy = {
-    headline: t("faq.headline"),
-    subtitle: t("faq.subtitle"),
-    items: [
-      { id: "faq-q1", q: t("faq.items.q1"), a: t("faq.items.a1") },
-      { id: "faq-q2", q: t("faq.items.q2"), a: t("faq.items.a2") },
-      { id: "faq-q3", q: t("faq.items.q3"), a: t("faq.items.a3") },
-      { id: "faq-q4", q: t("faq.items.q4"), a: t("faq.items.a4") },
-      { id: "faq-q5", q: t("faq.items.q5"), a: t("faq.items.a5") },
-      { id: "faq-q6", q: t("faq.items.q6"), a: t("faq.items.a6") },
-      { id: "faq-q7", q: t("faq.items.q7"), a: t("faq.items.a7") },
-    ],
-  };
-
-  const ctaBanner: HomeCtaBannerCopy = {
-    headline: t("ctaBanner.headline"),
-    description: t("ctaBanner.description"),
-    primaryCta: t("ctaBanner.primaryCta"),
-    secondaryCta: t("ctaBanner.secondaryCta"),
-  };
-
-  const footer: HomeFooterCopy = {
-    brandName: t("footer.brandName"),
-    brandDescriptor: t("footer.brandDescriptor"),
-    description: t("footer.description"),
-    copyrightName: t("footer.copyrightName"),
-    links: {
-      platform: t("footer.links.platform"),
-      networks: t("footer.links.networks"),
-      integrations: t("footer.links.integrations"),
-      plans: t("footer.links.plans"),
-      faq: t("footer.links.faq"),
-    },
-  };
-
   return (
-    <div className="min-h-screen bg-revix-white text-revix-dark">
+    <div className="min-h-screen bg-white text-gray-900">
+      <RevixSystemIntroSplash />
       <WebMcpRegistrar />
-      {/* Sticky Navigation Wrapper floating cleanly inside the hero top edge at scroll=0 */}
-      <div className="sticky top-2 z-40 pointer-events-none px-5 pt-3 sm:top-3 sm:px-8 sm:pt-4">
+      <div className="sticky top-0 z-40">
         <HomeNavbar nav={nav} />
       </div>
 
       <main>
         <HomeHeroSection isRtl={isRtl} hero={hero} preview={preview} />
-        <HomePlatformSection platform={platform} />
-        <HomeTimelineSection
-          brandName={nav.brandName}
-          brandDescriptor={nav.brandDescriptor}
-          timeline={timeline}
-        />
-        <HomeNetworkSection networks={networks} />
-        <HomeIntegrationsSection integrations={integrations} />
-        <HomePricingSection plans={plans} />
-        <HomeFaqSection
-          isRtl={isRtl}
-          faq={faq}
-          ctaBanner={ctaBanner}
-          footer={footer}
-        />
+        <HomeProblemSection isRtl={isRtl} />
+        <HomeBranchesSection isRtl={isRtl} />
+        <HomeComparisonSection isRtl={isRtl} />
+        <HomeVehicleFileSection isRtl={isRtl} />
+        <HomeNetworkSection isRtl={isRtl} networks={networks} />
+        <HomeCloseSection isRtl={isRtl} />
       </main>
     </div>
   );

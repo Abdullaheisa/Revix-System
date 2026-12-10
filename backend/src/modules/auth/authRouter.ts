@@ -548,6 +548,7 @@ export function createAuthRouter(options: {
           userId: currentUser.id,
           currentPassword: parsed.data.currentPassword,
           newPassword: parsed.data.newPassword,
+          locale: (req.body as { locale?: string } | undefined)?.locale === "ar" ? "ar" : "en",
         });
 
         clearSessionCookie(res, env);

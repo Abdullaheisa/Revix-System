@@ -239,6 +239,29 @@ export function createTeamRouter(options: {
     },
   );
 
+  router.post(
+    "/invitations/:invitationId/resend",
+    requirePermission("team", "invite"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      const rawId = req.params.invitationId;
+      const invitationId = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!invitationId) {
+        res.status(400).json({
+          ok: false,
+          error: { code: "INVALID_INPUT", message: "Invitation ID required." },
+        });
+        return;
+      }
+      try {
+        const locale = (req.body as { locale?: string } | undefined)?.locale === "ar" ? "ar" : "en";
+        await teamService.resendInvitation(req.tenantActor!, invitationId, locale);
+        res.status(200).json({ ok: true });
+      } catch (err) {
+        handleTeamError(res, err);
+      }
+    },
+  );
+
   // Update employee membership (single role, branch scope, phone, or suspend)
   router.patch(
     "/members/:membershipId",

@@ -145,6 +145,41 @@ export function createNetworkRouter(options: {
     },
   );
 
+  router.post(
+    "/invitations/:id/resend",
+    requirePermission("network", "manage"),
+    async (req: AuthenticatedTenantRequest, res: Response) => {
+      try {
+        const rawId = req.params.id;
+        const invitationId = Array.isArray(rawId) ? rawId[0] : rawId;
+        if (!invitationId) {
+          res.status(400).json({
+            ok: false,
+            error: { code: "VALIDATION_FAILED", message: "Invitation ID is required." },
+          });
+          return;
+        }
+        const locale = (req.body as { locale?: string } | undefined)?.locale === "ar" ? "ar" : "en";
+        const actor = req.tenantActor!;
+        const result = await networkService.resendNetworkInvitation(
+          actor.company.id,
+          actor.user.id,
+          invitationId,
+          locale,
+        );
+        res.status(200).json({
+          ok: true,
+          data: {
+            invitation: result.invitation,
+            inviteLink: result.inviteLink,
+          },
+        });
+      } catch (err) {
+        handleNetworkError(res, err);
+      }
+    },
+  );
+
   /**
    * GET /api/v1/network/invitations/preview?token=...
    * Previews a network invitation before accepting.

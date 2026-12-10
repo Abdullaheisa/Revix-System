@@ -38,7 +38,8 @@ export type TeamErrorCode =
   | "INVITATION_NOT_FOUND"
   | "INVITATION_INVALID_OR_EXPIRED"
   | "WEAK_PASSWORD"
-  | "INVALID_INPUT";
+  | "INVALID_INPUT"
+  | "EMAIL_DELIVERY_FAILED";
 
 export class TeamServiceError extends Error {
   public readonly code: TeamErrorCode;
@@ -509,15 +510,24 @@ export class TeamService {
     });
 
     if (this.emailAdapter.sendEmployeeInvitationEmail) {
-      await this.emailAdapter.sendEmployeeInvitationEmail({
-        toEmail: normalizedEmail,
-        fullName: record.fullName,
-        companyName: actor.company.name,
-        roleNameEn: role.nameEn,
-        roleNameAr: role.nameAr,
-        locale: input.locale,
-        rawToken,
-      });
+      try {
+        await this.emailAdapter.sendEmployeeInvitationEmail({
+          toEmail: normalizedEmail,
+          fullName: record.fullName,
+          companyName: actor.company.name,
+          roleNameEn: role.nameEn,
+          roleNameAr: role.nameAr,
+          locale: input.locale,
+          rawToken,
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : "SMTP delivery failed.";
+        throw new TeamServiceError(
+          "EMAIL_DELIVERY_FAILED",
+          `Invitation saved, but email delivery failed: ${reason}`,
+          502,
+        );
+      }
     }
 
     await this.store.recordAuditLog({
@@ -554,6 +564,70 @@ export class TeamService {
       rawToken,
       invitePath: `/${input.locale}/invite?token=${encodeURIComponent(rawToken)}`,
     };
+  }
+
+  async resendInvitation(
+    actor: TenantActor,
+    invitationId: string,
+    locale: "en" | "ar" = "en",
+  ): Promise<void> {
+    const existing = await this.store.findInvitationById(invitationId);
+    if (!existing || existing.companyId !== actor.company.id) {
+      throw new TeamServiceError(
+        "INVITATION_NOT_FOUND",
+        "Invitation not found.",
+        404,
+      );
+    }
+    if (existing.acceptedAt || existing.revokedAt) {
+      throw new TeamServiceError(
+        "INVITATION_INVALID_OR_EXPIRED",
+        "Only pending invitations can be resent.",
+        409,
+      );
+    }
+    const role = await this.store.findCompanyRoleById(existing.roleId);
+    if (!role) {
+      throw new TeamServiceError("ROLE_NOT_FOUND", "Assigned role not found.", 404);
+    }
+    await this.store.revokeInvitationById(actor.company.id, existing.id, new Date());
+
+    const rawToken = generateSecureToken(32);
+    const tokenHash = hashOpaqueToken(rawToken);
+    const expiresAt = new Date(Date.now() + INVITATION_TTL_HOURS * 60 * 60 * 1000);
+    await this.store.createEmployeeInvitation({
+      id: crypto.randomUUID(),
+      companyId: actor.company.id,
+      email: existing.email,
+      fullName: existing.fullName,
+      phone: existing.phone,
+      roleId: existing.roleId,
+      branchIds: existing.branchIds,
+      tokenHash,
+      invitedByUserId: actor.user.id,
+      expiresAt,
+    });
+
+    if (this.emailAdapter.sendEmployeeInvitationEmail) {
+      try {
+        await this.emailAdapter.sendEmployeeInvitationEmail({
+          toEmail: existing.email,
+          fullName: existing.fullName,
+          companyName: actor.company.name,
+          roleNameEn: role.nameEn,
+          roleNameAr: role.nameAr,
+          locale,
+          rawToken,
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : "SMTP delivery failed.";
+        throw new TeamServiceError(
+          "EMAIL_DELIVERY_FAILED",
+          `Invitation refreshed, but email delivery failed: ${reason}`,
+          502,
+        );
+      }
+    }
   }
 
   async revokeInvitation(

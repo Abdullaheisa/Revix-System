@@ -28,7 +28,8 @@ export type NetworkErrorCode =
   | "FORBIDDEN_CROSS_TENANT"
   | "FORBIDDEN_NETWORK_VIEW_ONLY"
   | "WEAK_PASSWORD"
-  | "INVALID_CREDENTIALS";
+  | "INVALID_CREDENTIALS"
+  | "EMAIL_DELIVERY_FAILED";
 
 export class NetworkServiceError extends Error {
   public readonly code: NetworkErrorCode;
@@ -248,13 +249,22 @@ export class NetworkService {
     });
 
     if (this.emailDelivery.sendNetworkInvitationEmail) {
-      await this.emailDelivery.sendNetworkInvitationEmail({
-        toEmail: email,
-        localCompanyName: input.localCompanyName.trim(),
-        mainCompanyName: mainCompany.name,
-        locale: input.locale ?? "en",
-        rawToken,
-      });
+      try {
+        await this.emailDelivery.sendNetworkInvitationEmail({
+          toEmail: email,
+          localCompanyName: input.localCompanyName.trim(),
+          mainCompanyName: mainCompany.name,
+          locale: input.locale ?? "en",
+          rawToken,
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : "SMTP delivery failed.";
+        throw new NetworkServiceError(
+          "EMAIL_DELIVERY_FAILED",
+          `Invitation saved, but email delivery failed: ${reason}`,
+          502,
+        );
+      }
     }
 
     await this.store.recordAuditLog({
@@ -272,7 +282,78 @@ export class NetworkService {
     return {
       invitation,
       rawToken,
-      inviteLink: `/invite/network?token=${rawToken}`,
+      inviteLink: `/${input.locale ?? "en"}/invite/network?token=${rawToken}`,
+    };
+  }
+
+  async resendNetworkInvitation(
+    mainCompanyId: string,
+    actorUserId: string,
+    invitationId: string,
+    locale: "en" | "ar" = "en",
+  ): Promise<{
+    invitation: CompanyNetworkInvitationRecord;
+    rawToken: string;
+    inviteLink: string;
+  }> {
+    const mainCompany = await this.store.findCompanyById(mainCompanyId);
+    if (!mainCompany) {
+      throw new NetworkServiceError("COMPANY_NOT_FOUND", "Company not found.", 404);
+    }
+    const existing = await this.store.findNetworkInvitationById(invitationId);
+    if (!existing || existing.mainCompanyId !== mainCompanyId) {
+      throw new NetworkServiceError("INVITATION_NOT_FOUND", "Invitation not found.", 404);
+    }
+    if (existing.status !== "pending") {
+      throw new NetworkServiceError(
+        "INVITATION_ALREADY_USED",
+        "Only pending invitations can be resent.",
+        409,
+      );
+    }
+
+    await this.store.updateNetworkInvitationStatus(existing.id, "revoked");
+
+    const rawToken = generateSecureToken(32);
+    const tokenHash = hashOpaqueToken(rawToken);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+    const invitation = await this.store.createNetworkInvitation({
+      id: crypto.randomUUID(),
+      mainCompanyId,
+      inviteeEmail: existing.inviteeEmail,
+      localCompanyName: existing.localCompanyName,
+      contactName: existing.contactName ?? undefined,
+      contactPhone: existing.contactPhone ?? undefined,
+      logoUrl: existing.logoUrl ?? null,
+      tokenHash,
+      expiresAt,
+      invitedByUserId: actorUserId,
+    });
+
+    if (this.emailDelivery.sendNetworkInvitationEmail) {
+      try {
+        await this.emailDelivery.sendNetworkInvitationEmail({
+          toEmail: existing.inviteeEmail,
+          localCompanyName: existing.localCompanyName,
+          mainCompanyName: mainCompany.name,
+          locale,
+          rawToken,
+        });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : "SMTP delivery failed.";
+        throw new NetworkServiceError(
+          "EMAIL_DELIVERY_FAILED",
+          `Invitation refreshed, but email delivery failed: ${reason}`,
+          502,
+        );
+      }
+    }
+
+    return {
+      invitation,
+      rawToken,
+      inviteLink: `/${locale}/invite/network?token=${rawToken}`,
     };
   }
 

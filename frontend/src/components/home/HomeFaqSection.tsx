@@ -4,10 +4,8 @@ import { useState } from "react";
 import { Link } from "@/i18n/navigation";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { ResponsiveContainer } from "@/components/shared/ResponsiveContainer";
-import { ScrollReveal } from "@/components/shared/ScrollReveal";
 import { RevixIcon } from "@/components/ui/RevixIcons";
 import { RevixWordmark } from "@/components/home/HomeNavbar";
-import { RevixSurfaceBackdrop } from "@/components/home/RevixSurfaceBackdrop";
 import type {
   HomeCtaBannerCopy,
   HomeFaqCopy,
@@ -42,41 +40,40 @@ export function HomeFaqSection({
     <>
       <section
         id="faq"
-        className="border-t border-revix-border/75 bg-revix-white py-9 sm:py-11 lg:py-12 scroll-mt-24"
+        className="border-t border-gray-200 bg-[#F8FAF9] py-16 sm:py-24 scroll-mt-20"
       >
         <ResponsiveContainer>
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
-            <ScrollReveal
-              direction="start"
-              distance={46}
-              duration={840}
-              className="lg:col-span-5"
-            >
-              <h2 className="revix-heading-h2 text-[clamp(1.65rem,3vw,2.35rem)] leading-[1.16] text-revix-dark">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+            <div className="lg:col-span-4">
+              <h2 className="text-[clamp(1.75rem,3.4vw,2.5rem)] font-extrabold leading-[1.15] tracking-[-0.025em] text-gray-900">
                 {faq.headline}
               </h2>
-              <p className="revix-body-md mt-3.5 text-revix-secondary">
+              <p className="mt-3 text-[15.5px] leading-[1.7] text-gray-600">
                 {faq.subtitle}
               </p>
-            </ScrollReveal>
+              <Link
+                href="/contact"
+                className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#14532D] hover:underline"
+              >
+                <span>
+                  {isRtl ? "هل لديك سؤال آخر؟ تواصل معنا" : "Have another question? Contact us"}
+                </span>
+                <RevixIcon
+                  name={isRtl ? "arrow-left" : "arrow-right"}
+                  size={14}
+                />
+              </Link>
+            </div>
 
-            <div className="lg:col-span-7">
-              <div className="divide-y divide-revix-border border-y border-revix-border">
+            <div className="lg:col-span-8">
+              <div className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
                 {faq.items.map((item, index) => {
                   const isOpen = openIndex === index;
                   const panelId = `${item.id}-panel`;
                   const buttonId = `${item.id}-button`;
 
                   return (
-                    <ScrollReveal
-                      key={item.id}
-                      direction="up"
-                      delay={index * 75}
-                      distance={28}
-                      duration={740}
-                      threshold={0.05}
-                      rootMargin="0px 0px -10px 0px"
-                    >
+                    <div key={item.id} className="px-5 sm:px-6">
                       <h3>
                         <button
                           id={buttonId}
@@ -88,40 +85,36 @@ export function HomeFaqSection({
                               current === index ? -1 : index,
                             )
                           }
-                          className="flex min-h-[60px] w-full cursor-pointer items-center justify-between gap-4 py-4.5 text-start text-[16px] font-bold text-revix-dark transition-colors hover:text-revix-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary sm:text-[17px]"
+                          className="flex min-h-[62px] w-full cursor-pointer items-center justify-between gap-4 py-4 text-start text-[16px] font-semibold text-gray-900 transition-colors hover:text-[#14532D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
                         >
                           <span>{item.q}</span>
-                          <span
-                            aria-hidden="true"
-                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[16px] font-semibold transition-all duration-300 ${
-                              isOpen
-                                ? "border-revix-primary bg-revix-primary text-revix-white rotate-180"
-                                : "border-revix-border bg-revix-white text-revix-dark"
+                          <RevixIcon
+                            name="plus"
+                            size={18}
+                            className={`shrink-0 text-gray-500 transition-transform duration-200 ${
+                              isOpen ? "rotate-45 text-[#14532D]" : ""
                             }`}
-                          >
-                            {isOpen ? "−" : "+"}
-                          </span>
+                          />
                         </button>
                       </h3>
-
                       <div
                         id={panelId}
                         role="region"
                         aria-labelledby={buttonId}
                         aria-hidden={!isOpen}
-                        className={`grid transition-[grid-template-rows,opacity] duration-350 ease-out motion-reduce:transition-none ${
+                        className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out motion-reduce:transition-none ${
                           isOpen
                             ? "grid-rows-[1fr] opacity-100"
                             : "grid-rows-[0fr] opacity-0"
                         }`}
                       >
                         <div className="overflow-hidden">
-                          <p className="pb-5 pe-8 text-[15px] leading-[1.65] text-revix-secondary">
+                          <p className="pb-5 text-[15px] leading-[1.7] text-gray-600">
                             {item.a}
                           </p>
                         </div>
                       </div>
-                    </ScrollReveal>
+                    </div>
                   );
                 })}
               </div>
@@ -130,79 +123,71 @@ export function HomeFaqSection({
         </ResponsiveContainer>
       </section>
 
-      {/* Final Call-to-Action Banner */}
-      <section className="bg-revix-white py-6 sm:py-9">
-        <ResponsiveContainer>
-          <ScrollReveal
-            direction="none"
-            distance={24}
-            duration={860}
-            threshold={0.08}
-            rootMargin="0px 0px -12px 0px"
-          >
-            <div className="revix-hero-surface relative overflow-hidden rounded-[26px] border border-revix-primary/15 px-6 py-8 text-center shadow-2xs sm:rounded-[32px] sm:px-12 sm:py-10">
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              <RevixSurfaceBackdrop variant="cta" />
-            </div>
-
-            <div className="relative z-10">
-              <h2 className="revix-heading-h2 mx-auto max-w-[640px] text-[clamp(1.65rem,3.4vw,2.45rem)] leading-[1.16] text-revix-dark">
+      {/* Sage-Emerald Architectural CTA Band */}
+      <section className="relative overflow-hidden border-t border-gray-200 bg-[#EDF4EF] py-16 text-gray-950 sm:py-20">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(20,83,45,0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(20,83,45,0.045) 1px, transparent 1px)",
+            backgroundSize: "48px 48px",
+          }}
+        />
+        <ResponsiveContainer className="relative z-10">
+          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+            <div className="max-w-[620px]">
+              <h2 className="text-[clamp(1.75rem,3.4vw,2.6rem)] font-extrabold leading-[1.15] tracking-[-0.025em] text-gray-950">
                 {ctaBanner.headline}
               </h2>
-
-              <p className="revix-body-lg mx-auto mt-3.5 max-w-[560px] text-revix-secondary">
+              <p className="mt-3 text-[16px] leading-[1.7] text-gray-600">
                 {ctaBanner.description}
               </p>
+            </div>
 
-              <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4">
-                <Link
-                  href="/signup"
-                  className="group inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-revix-primary bg-revix-primary px-6 py-2.5 text-[14.5px] font-semibold text-revix-white shadow-xs transition-[background-color,border-color,box-shadow,transform] duration-[var(--duration-fast)] hover:-translate-y-0.5 hover:bg-revix-primary-hover hover:border-revix-primary-hover hover:shadow-md hover:shadow-revix-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary motion-reduce:transform-none"
-                >
-                  <span>{ctaBanner.primaryCta}</span>
-                  <RevixIcon
-                    name={isRtl ? "arrow-left" : "arrow-right"}
-                    size={17}
-                    className="transition-transform duration-[var(--duration-fast)] group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5"
-                  />
-                </Link>
-
-                <a
-                  href="#platform"
-                  className="inline-flex min-h-[42px] items-center justify-center rounded-full px-3 text-[14.5px] font-semibold text-revix-dark underline decoration-revix-primary/45 decoration-2 underline-offset-4 transition-colors duration-[var(--duration-fast)] hover:text-revix-primary hover:decoration-revix-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
-                >
-                  {ctaBanner.secondaryCta}
-                </a>
-              </div>
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+              <Link
+                href="/signup"
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#14532D] px-6 text-[15px] font-semibold text-white shadow-md shadow-[#14532D]/15 transition-colors hover:bg-[#0F3F22] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
+              >
+                <span>{ctaBanner.primaryCta}</span>
+                <RevixIcon
+                  name={isRtl ? "arrow-left" : "arrow-right"}
+                  size={16}
+                />
+              </Link>
+              <a
+                href="#platform"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-gray-300 bg-white px-6 text-[15px] font-semibold text-gray-800 transition-colors hover:border-[#14532D]/40 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
+              >
+                {ctaBanner.secondaryCta}
+              </a>
             </div>
           </div>
-          </ScrollReveal>
         </ResponsiveContainer>
       </section>
 
-      {/* Clean Brand Footer */}
-      <footer className="border-t border-revix-border bg-revix-white py-7 sm:py-8">
+      {/* Clean Minimal Footer */}
+      <footer className="border-t border-gray-200 bg-white py-10 text-gray-900">
         <ResponsiveContainer>
           <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-            <div className="space-y-1.5">
-              <div className="flex items-center">
-                <RevixWordmark
-                  alt={footer.brandName}
-                  descriptor={footer.brandDescriptor}
-                  className="h-[20px]"
-                />
-              </div>
-              <p className="max-w-[440px] text-[13px] leading-[1.55] text-revix-secondary">
+            <div className="space-y-2">
+              <RevixWordmark
+                alt={footer.brandName}
+                descriptor={footer.brandDescriptor}
+                className="h-[20px]"
+              />
+              <p className="max-w-[420px] text-[13.5px] leading-[1.6] text-gray-500">
                 {footer.description}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            <div className="flex flex-wrap items-center gap-5 sm:gap-6">
               {footerLinks.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}
-                  className="text-[13.5px] font-medium text-revix-secondary transition-colors hover:text-revix-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-revix-primary"
+                  className="text-[13.5px] font-medium text-gray-600 transition-colors hover:text-[#14532D]"
                 >
                   {link.label}
                 </a>
@@ -211,24 +196,27 @@ export function HomeFaqSection({
             </div>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-revix-border/75 pt-5 text-[12.5px] text-revix-secondary">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-gray-100 pt-6 text-[12.5px] text-gray-500">
             <span>© {currentYear} {footer.copyrightName}</span>
-            <nav aria-label={isRtl ? "روابط الشركة والقانونية" : "Company and legal links"} className="flex flex-wrap items-center gap-4 sm:gap-5">
-              <Link href="/about" className="transition-colors hover:text-revix-primary">
+            <nav
+              aria-label={isRtl ? "روابط الشركة والقانونية" : "Company and legal links"}
+              className="flex flex-wrap items-center gap-5"
+            >
+              <Link href="/about" className="transition-colors hover:text-gray-900">
                 {isRtl ? "عن الشركة" : "About"}
               </Link>
-              <Link href="/contact" className="transition-colors hover:text-revix-primary">
+              <Link href="/contact" className="transition-colors hover:text-gray-900">
                 {isRtl ? "تواصل معنا" : "Contact"}
               </Link>
-              <Link href="/terms" className="transition-colors hover:text-revix-primary">
+              <Link href="/terms" className="transition-colors hover:text-gray-900">
                 {isRtl ? "الشروط والأحكام" : "Terms"}
               </Link>
-              <Link href="/privacy" className="transition-colors hover:text-revix-primary">
+              <Link href="/privacy" className="transition-colors hover:text-gray-900">
                 {isRtl ? "سياسة الخصوصية" : "Privacy"}
               </Link>
               <a
                 href="mailto:support@revixmobility.com"
-                className="font-mono text-[12px] transition-colors hover:text-revix-primary"
+                className="font-mono text-[12px] transition-colors hover:text-gray-900"
               >
                 support@revixmobility.com
               </a>

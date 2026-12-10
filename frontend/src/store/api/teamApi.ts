@@ -213,6 +213,18 @@ export const teamApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["AuthUser", "Company", "Branch", "TeamMember"],
     }),
+
+    resendInvitation: builder.mutation<
+      { ok: true },
+      { invitationId: string; locale?: "en" | "ar" }
+    >({
+      query: ({ invitationId, locale }) => ({
+        url: `/team/invitations/${invitationId}/resend`,
+        method: "POST",
+        body: { locale },
+      }),
+      invalidatesTags: ["TeamMember"],
+    }),
   }),
 });
 
@@ -226,4 +238,5 @@ export const {
   useDeleteRoleMutation,
   usePreviewInvitationMutation,
   useAcceptInvitationMutation,
+  useResendInvitationMutation,
 } = teamApi;

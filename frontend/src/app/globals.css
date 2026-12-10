@@ -625,3 +625,457 @@ select.revix-select::picker-icon {
     will-change: auto !important;
   }
 }
+
+/* Home: booking route marker travelling across the hero journey line */
+@keyframes revix-route-drive {
+  0% { inset-inline-start: 0%; }
+  100% { inset-inline-start: 100%; }
+}
+.revix-route-marker {
+  animation: revix-route-drive 9s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .revix-route-marker { animation: none; inset-inline-start: 50%; }
+}
+
+/* Intro Splash Screen: REVIX SYSTEM vector stroke draw + fill */
+.revix-line {
+  stroke: #0a4a2f;
+  stroke-width: 1.5;
+  fill: #0a4a2f;
+  fill-opacity: 0;
+  stroke-dasharray: 400;
+  stroke-dashoffset: 400;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.revix-r-stem {
+  animation:
+    revixDrawLine 0.5s cubic-bezier(0.65, 0, 0.35, 1) forwards 0.1s,
+    revixFillBrand 0.6s ease-out forwards 1.55s;
+}
+.revix-r-head {
+  animation:
+    revixDrawLine 0.75s cubic-bezier(0.65, 0, 0.35, 1) forwards 0.2s,
+    revixFillBrand 0.6s ease-out forwards 1.55s;
+}
+.revix-e {
+  animation:
+    revixDrawLine 0.65s cubic-bezier(0.65, 0, 0.35, 1) forwards 0.45s,
+    revixFillBrand 0.6s ease-out forwards 1.55s;
+}
+.revix-v {
+  animation:
+    revixDrawLine 0.65s cubic-bezier(0.65, 0, 0.35, 1) forwards 0.7s,
+    revixFillBrand 0.6s ease-out forwards 1.55s;
+}
+.revix-i {
+  animation:
+    revixDrawLine 0.45s cubic-bezier(0.65, 0, 0.35, 1) forwards 0.9s,
+    revixFillBrand 0.6s ease-out forwards 1.55s;
+}
+.revix-x {
+  animation:
+    revixDrawLine 0.7s cubic-bezier(0.65, 0, 0.35, 1) forwards 1.05s,
+    revixFillBrand 0.6s ease-out forwards 1.55s;
+}
+.revix-system-text {
+  stroke-width: 0.9;
+  animation:
+    revixDrawLine 0.75s cubic-bezier(0.65, 0, 0.35, 1) forwards 1.2s,
+    revixFillSystem 0.6s ease-out forwards 1.65s;
+}
+
+@keyframes revixDrawLine {
+  0% {
+    stroke-dashoffset: 400;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes revixFillBrand {
+  0% {
+    fill-opacity: 0;
+    stroke-width: 1.5;
+  }
+  100% {
+    fill-opacity: 1;
+    stroke-width: 0;
+  }
+}
+
+@keyframes revixFillSystem {
+  0% {
+    fill-opacity: 0;
+    stroke-width: 0.9;
+  }
+  100% {
+    fill-opacity: 1;
+    stroke-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revix-line,
+  .revix-r-stem,
+  .revix-r-head,
+  .revix-e,
+  .revix-v,
+  .revix-i,
+  .revix-x,
+  .revix-system-text {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    fill-opacity: 1 !important;
+    stroke-width: 0 !important;
+  }
+}
+
+/* Handoff Section 01: Hero aura drift (26s, ease-in-out, alternating, infinite) */
+@keyframes revix-hero-aura-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(-4%, 3%, 0) scale(1.08);
+    opacity: 0.58;
+  }
+}
+
+.revix-hero-aura {
+  animation: revix-hero-aura-drift 26s ease-in-out infinite alternate;
+}
+
+/* Handoff Section 04: Comparison spine grow once on enter (1.15s) */
+.revix-comparison-spine {
+  transform-origin: top center;
+  transform: scaleY(0);
+  transition: transform 1.15s cubic-bezier(0.22, 0.72, 0.2, 1);
+}
+
+.revix-comparison-spine[data-visible="true"] {
+  transform: scaleY(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revix-hero-aura {
+    animation: none !important;
+    transform: none !important;
+  }
+  .revix-comparison-spine {
+    transform: scaleY(1) !important;
+    transition: none !important;
+  }
+  .revix-hero-reveal,
+  .revix-hero-bar {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Hero staggered reveal (triggered after intro splash) */
+.revix-hero-reveal {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  transition:
+    opacity 580ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 580ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--hero-delay, 0ms);
+}
+
+.revix-hero-reveal[data-ready="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.revix-hero-bar {
+  transform-origin: inline-start center;
+  transform: scaleX(0);
+  opacity: 0;
+  transition:
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms ease-out;
+  transition-delay: var(--bar-delay, 260ms);
+}
+
+.revix-hero-bar[data-ready="true"] {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+/* Section 02: Smooth step swap animation */
+@keyframes revix-step-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes revix-step-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.revix-step-enter {
+  animation: revix-step-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.revix-step-float {
+  animation: revix-step-float 380ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revix-step-enter,
+  .revix-step-float,
+  .revix-float-main,
+  .revix-float-peek,
+  .revix-float-front,
+  .revix-signature-draw,
+  .revix-bar-sheen::after,
+  .revix-alert-pulse,
+  .revix-chat-pop,
+  .revix-live-dot,
+  .revix-question-pulse,
+  .revix-window-breathe,
+  .revix-hero-bar-pulse {
+    animation: none !important;
+  }
+  .revix-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes revix-float-subtle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes revix-float-slow {
+  0%,
+  100% {
+    transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1);
+  }
+  25% {
+    transform: perspective(1100px) translate3d(-7px, -6px, 0) rotateX(1.4deg) rotateY(1.8deg) rotateZ(-0.4deg) scale(1.012);
+  }
+  50% {
+    transform: perspective(1100px) translate3d(3px, -9px, 0) rotateX(-0.8deg) rotateY(-1.2deg) rotateZ(0.3deg) scale(1.018);
+  }
+  75% {
+    transform: perspective(1100px) translate3d(7px, -3px, 0) rotateX(1deg) rotateY(-1.6deg) rotateZ(0.2deg) scale(1.008);
+  }
+}
+
+@keyframes revix-float-reverse {
+  0%,
+  100% {
+    transform: perspective(1100px) translate3d(0, 0, 0) rotateZ(0deg);
+  }
+  33% {
+    transform: perspective(1100px) translate3d(8px, 6px, 0) rotateZ(1deg);
+  }
+  66% {
+    transform: perspective(1100px) translate3d(-6px, -6px, 0) rotateZ(-0.9deg);
+  }
+}
+
+.revix-float-main {
+  animation: revix-float-subtle 4.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.revix-float-peek {
+  animation: revix-float-reverse 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.revix-float-front {
+  animation: revix-float-slow 3.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes revix-signature-draw {
+  0% {
+    stroke-dashoffset: 220;
+    opacity: 0.45;
+  }
+  42%,
+  82% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  94%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+.revix-signature-draw {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 0;
+  animation: revix-signature-draw 2.8s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+
+@keyframes revix-bar-sheen-sweep {
+  0%,
+  55% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.revix-bar-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.revix-bar-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.24),
+    transparent
+  );
+  animation: revix-bar-sheen-sweep 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes revix-alert-pulse {
+  0%,
+  100% {
+    background-color: rgba(180, 35, 24, 0.06);
+  }
+  50% {
+    background-color: rgba(180, 35, 24, 0.15);
+  }
+}
+
+.revix-alert-pulse {
+  animation: revix-alert-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes revix-chat-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.revix-chat-pop {
+  animation: revix-chat-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes revix-live-dot {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.45;
+  }
+}
+
+.revix-live-dot {
+  animation: revix-live-dot 1.8s ease-in-out infinite;
+}
+
+@keyframes revix-question-pulse {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.08) rotate(-6deg);
+  }
+  50% {
+    transform: scale(1.12) rotate(0deg);
+  }
+  75% {
+    transform: scale(1.08) rotate(6deg);
+  }
+}
+
+.revix-question-pulse {
+  animation: revix-question-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes revix-window-breathe {
+  0%,
+  100% {
+    transform: perspective(1400px) translate3d(0, 0, 0) rotateX(0deg);
+  }
+  50% {
+    transform: perspective(1400px) translate3d(0, -5px, 0) rotateX(0.6deg);
+  }
+}
+
+.revix-window-breathe {
+  animation: revix-window-breathe 5s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes revix-hero-bar-pulse {
+  0%,
+  100% {
+    box-shadow: 0 2px 6px -2px rgba(20, 83, 45, 0.22);
+  }
+  50% {
+    box-shadow: 0 6px 16px -2px rgba(20, 83, 45, 0.36);
+  }
+}
+
+.revix-hero-bar-pulse {
+  animation: revix-hero-bar-pulse 2.8s ease-in-out infinite;
+}
+
+/* Whole-page scroll reveal system (GPU transform + opacity only) */
+.revix-reveal {
+  opacity: 0;
+  transform: var(--reveal-from, translate3d(0, 22px, 0));
+  transition:
+    opacity 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+.revix-reveal[data-visible="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}

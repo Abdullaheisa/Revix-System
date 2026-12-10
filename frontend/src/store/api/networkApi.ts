@@ -201,6 +201,18 @@ export const networkApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Network", "Company"],
     }),
+
+    resendNetworkInvitation: builder.mutation<
+      { ok: true; data: { invitation: CompanyNetworkInvitationDto; inviteLink: string } },
+      { invitationId: string; locale?: "en" | "ar" }
+    >({
+      query: ({ invitationId, locale }) => ({
+        url: `/network/invitations/${invitationId}/resend`,
+        method: "POST",
+        body: { locale },
+      }),
+      invalidatesTags: ["Network"],
+    }),
   }),
 });
 
@@ -213,4 +225,5 @@ export const {
   useUpdateLinkStatusMutation,
   useUpdatePermittedBranchesMutation,
   useTerminateLinkMutation,
+  useResendNetworkInvitationMutation,
 } = networkApi;

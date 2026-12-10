@@ -15,6 +15,12 @@ export interface PasswordResetEmailPayload {
   rawToken: string;
 }
 
+export interface PasswordChangedEmailPayload {
+  toEmail: string;
+  fullName: string;
+  locale: "en" | "ar";
+}
+
 export interface EmployeeInvitationEmailPayload {
   toEmail: string;
   fullName: string;
@@ -86,6 +92,9 @@ export interface PurchaseInvoiceEmailPayload {
 export interface EmailDeliveryAdapter {
   sendVerificationEmail(payload: VerificationEmailPayload): Promise<void>;
   sendPasswordResetEmail(payload: PasswordResetEmailPayload): Promise<void>;
+  sendPasswordChangedEmail?(
+    payload: PasswordChangedEmailPayload,
+  ): Promise<void>;
   sendEmployeeInvitationEmail?(
     payload: EmployeeInvitationEmailPayload,
   ): Promise<void>;
@@ -120,6 +129,10 @@ export class InMemoryEmailDeliveryAdapter implements EmailDeliveryAdapter {
   ): Promise<void> {
     this.passwordResetOutbox.push(payload);
   }
+
+  async sendPasswordChangedEmail(
+    _payload: PasswordChangedEmailPayload,
+  ): Promise<void> {}
 
   async sendEmployeeInvitationEmail(
     payload: EmployeeInvitationEmailPayload,
@@ -177,6 +190,21 @@ export class DevConsoleEmailDeliveryAdapter extends InMemoryEmailDeliveryAdapter
           ? "إعادة تعيين كلمة المرور - ريفكس"
           : "Reset your Revix password",
       actionUrl: link,
+    });
+  }
+
+  override async sendPasswordChangedEmail(
+    payload: PasswordChangedEmailPayload,
+  ): Promise<void> {
+    this.logBox({
+      title: "PASSWORD CHANGED (تغيير كلمة المرور)",
+      to: payload.toEmail,
+      recipient: payload.fullName,
+      subject:
+        payload.locale === "ar"
+          ? "تم تغيير كلمة مرور حسابك في نظام ريفكس"
+          : "Your Revix account password was changed",
+      actionUrl: `${this.frontendOrigin}/${payload.locale}/login`,
     });
   }
 
@@ -380,11 +408,44 @@ export class NodemailerEmailDeliveryAdapter implements EmailDeliveryAdapter {
     await this.deliver({ to: payload.toEmail, subject, html, text });
   }
 
+  async sendPasswordChangedEmail(
+    payload: PasswordChangedEmailPayload,
+  ): Promise<void> {
+    const loginLink = `${this.frontendOrigin}/${payload.locale}/login`;
+    const isAr = payload.locale === "ar";
+    const subject = isAr
+      ? "تم تغيير كلمة مرور حسابك في نظام ريفكس"
+      : "Your Revix account password was changed";
+
+    const html = this.buildEmailTemplate({
+      locale: payload.locale,
+      preheader: isAr ? "إشعار أمان: تغيير كلمة المرور" : "Security notice: password changed",
+      title: isAr ? "تم تغيير كلمة المرور" : "Password Changed",
+      greeting: isAr ? `مرحباً ${payload.fullName}،` : `Hello ${payload.fullName},`,
+      bodyHtml: isAr
+        ? `<p>نود إعلامك بأنه تم تغيير كلمة المرور الخاصة بحسابك في منصة <strong>Revix</strong> بنجاح.</p>
+           <p>إذا لم تقم بهذا التغيير، يرجى التواصل مع مدير النظام أو إعادة تعيين كلمة المرور فوراً.</p>`
+        : `<p>This is a confirmation that the password for your <strong>Revix</strong> account has been changed.</p>
+           <p>If you did not perform this change, please contact your administrator or reset your password immediately.</p>`,
+      buttonText: isAr ? "تسجيل الدخول إلى ريفكس" : "Sign in to Revix",
+      buttonUrl: loginLink,
+      expiryNote: isAr
+        ? "هذه رسالة تنبيه أمني تلقائية."
+        : "This is an automated security notification.",
+    });
+
+    const text = isAr
+      ? `مرحباً ${payload.fullName}،\n\nتم تغيير كلمة المرور الخاصة بحسابك في Revix بنجاح.\n${loginLink}`
+      : `Hello ${payload.fullName},\n\nYour Revix account password was changed successfully.\n${loginLink}`;
+
+    await this.deliver({ to: payload.toEmail, subject, html, text });
+  }
+
   async sendEmployeeInvitationEmail(
     payload: EmployeeInvitationEmailPayload,
   ): Promise<void> {
     this.invitationOutbox.push(payload);
-    const link = `${this.frontendOrigin}/invite?token=${encodeURIComponent(payload.rawToken)}`;
+    const link = `${this.frontendOrigin}/${payload.locale}/invite?token=${encodeURIComponent(payload.rawToken)}`;
     const isAr = payload.locale === "ar";
     const roleName = isAr ? payload.roleNameAr : payload.roleNameEn;
     const subject = isAr
@@ -421,7 +482,7 @@ export class NodemailerEmailDeliveryAdapter implements EmailDeliveryAdapter {
     payload: NetworkInvitationEmailPayload,
   ): Promise<void> {
     this.networkInvitationOutbox.push(payload);
-    const link = `${this.frontendOrigin}/invite/network?token=${encodeURIComponent(payload.rawToken)}`;
+    const link = `${this.frontendOrigin}/${payload.locale}/invite/network?token=${encodeURIComponent(payload.rawToken)}`;
     const isAr = payload.locale === "ar";
     const subject = isAr
       ? `دعوة ربط شركة بالشبكة من ${payload.mainCompanyName}`

@@ -6,7 +6,7 @@ import { CountrySelectField } from "@/components/shared/workspace";
 
 import React, { useState, useMemo } from "react";
 import { RevixIcon } from "@/components/ui/RevixIcons";
-import { useGetNetworkOverviewQuery, useInviteLocalPartnerMutation, useUpdateLinkStatusMutation, useUpdatePermittedBranchesMutation, useTerminateLinkMutation, type ConnectedLocalPartnerDto, type ParentLinkDto } from "@/store/api/networkApi";
+import { useGetNetworkOverviewQuery, useInviteLocalPartnerMutation, useResendNetworkInvitationMutation, useUpdateLinkStatusMutation, useUpdatePermittedBranchesMutation, useTerminateLinkMutation, type ConnectedLocalPartnerDto, type ParentLinkDto } from "@/store/api/networkApi";
 import { useGetWorkspaceContextQuery } from "@/store/api/workspaceApi";
 import { extractApiErrorCode, resolveAssetUrl } from "@/store/api/baseApi";
 import { FormInput } from "@/components/ui/FormField";
@@ -28,6 +28,8 @@ export function CompanyNetworkPanel({ isRtl }: CompanyNetworkPanelProps) {
   const { data: overviewData, isLoading, isFetching, refetch } = useGetNetworkOverviewQuery();
 
   const [inviteLocalPartner, { isLoading: isInviting }] = useInviteLocalPartnerMutation();
+  const [resendNetworkInvitation, { isLoading: isResendingInvite }] = useResendNetworkInvitationMutation();
+  const [resendFeedback, setResendFeedback] = useState<string | null>(null);
   const [updateLinkStatus, { isLoading: isUpdatingStatus }] = useUpdateLinkStatusMutation();
   const [updatePermittedBranches, { isLoading: isUpdatingBranches }] = useUpdatePermittedBranchesMutation();
   const [terminateLink, { isLoading: isTerminating }] = useTerminateLinkMutation();
@@ -135,7 +137,7 @@ export function CompanyNetworkPanel({ isRtl }: CompanyNetworkPanelProps) {
         contactPhone: inviteContactPhone.trim(),
         countryCode: inviteCountryCode,
         logoUrl: inviteLogoUrl || null,
-        locale: "en",
+        locale: isRtl ? "ar" : "en",
       }).unwrap();
 
       setSentInviteRecipient({
@@ -144,17 +146,29 @@ export function CompanyNetworkPanel({ isRtl }: CompanyNetworkPanelProps) {
       });
     } catch (err) {
       const code = extractApiErrorCode(err);
+      const apiMsg =
+        err && typeof err === "object" && "data" in err
+          ? (err as { data?: { error?: { message?: string } } }).data?.error?.message
+          : undefined;
       if (code === "NOT_MAIN_COMPANY") {
         setInviteError(
           isRtl
             ? "فقط الشركات الرئيسية للشبكة يمكنها إرسال دعوات الشراكة."
             : "Only main network companies can invite partners.",
         );
+      } else if (code === "EMAIL_DELIVERY_FAILED") {
+        setInviteError(
+          apiMsg ||
+            (isRtl
+              ? "تم حفظ الدعوة، لكن تعذر إرسال البريد الإلكتروني. تأكد من عنوان البريد وإعدادات SMTP."
+              : "Invitation saved, but email delivery failed. Please verify the recipient email and SMTP settings."),
+        );
       } else {
         setInviteError(
-          isRtl
-            ? "تعذر إرسال الدعوة، يرجى التحقق من البيانات والمحاولة مجددًا."
-            : "Failed to send invitation. Please try again.",
+          apiMsg ||
+            (isRtl
+              ? "تعذر إرسال الدعوة، يرجى التحقق من البيانات والمحاولة مجددًا."
+              : "Failed to send invitation. Please try again."),
         );
       }
     }
@@ -415,6 +429,7 @@ export function CompanyNetworkPanel({ isRtl }: CompanyNetworkPanelProps) {
                       <th className="px-4 py-3 text-start">{isRtl ? "البريد الإلكتروني" : "Invitee Email"}</th>
                       <th className="px-4 py-3 text-start">{isRtl ? "تاريخ الصلاحية" : "Expires At"}</th>
                       <th className="px-4 py-3 text-start">{isRtl ? "الحالة" : "Status"}</th>
+                      <th className="px-4 py-3 text-end">{isRtl ? "إجراءات" : "Actions"}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-revix-border/70">
@@ -463,11 +478,48 @@ export function CompanyNetworkPanel({ isRtl }: CompanyNetworkPanelProps) {
                             {isRtl ? "في الانتظار" : "Pending"}
                           </span>
                         </td>
+                        <td className="px-4 py-3 text-end">
+                          <button
+                            type="button"
+                            disabled={isResendingInvite}
+                            onClick={async () => {
+                              setResendFeedback(null);
+                              try {
+                                await resendNetworkInvitation({
+                                  invitationId: inv.id,
+                                  locale: isRtl ? "ar" : "en",
+                                }).unwrap();
+                                setResendFeedback(
+                                  isRtl
+                                    ? `تمت إعادة إرسال الدعوة إلى ${inv.inviteeEmail}`
+                                    : `Invitation resent to ${inv.inviteeEmail}`,
+                                );
+                              } catch (err) {
+                                const apiMsg =
+                                  err && typeof err === "object" && "data" in err
+                                    ? (err as { data?: { error?: { message?: string } } }).data?.error?.message
+                                    : undefined;
+                                setResendFeedback(
+                                  apiMsg ||
+                                    (isRtl ? "تعذر إعادة إرسال البريد الإلكتروني." : "Failed to resend email."),
+                                );
+                              }
+                            }}
+                            className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-[6px] border border-revix-border bg-white px-2.5 text-[12px] font-medium text-revix-primary hover:bg-revix-surface disabled:opacity-50"
+                          >
+                            {isRtl ? "إعادة إرسال" : "Resend"}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </DataTable>
               </div>
+              {resendFeedback && (
+                <div className="border-t border-revix-border bg-revix-surface/50 px-4 py-2 text-xs font-medium text-revix-dark">
+                  {resendFeedback}
+                </div>
+              )}
             </div>
           ) : connectedPartners.length === 0 ? (
             <div className="rounded-xl border border-dashed border-revix-border bg-revix-white p-10 text-center">

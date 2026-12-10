@@ -594,6 +594,7 @@ export class AuthService {
     userId: string;
     currentPassword: string;
     newPassword: string;
+    locale?: "en" | "ar";
   }): Promise<void> {
     const user = await this.store.findUserById(input.userId);
     if (!user || user.status === "disabled") {
@@ -632,6 +633,18 @@ export class AuthService {
     const newPasswordHash = await hashPassword(input.newPassword);
     await this.store.updateUserPassword(user.id, newPasswordHash, now);
     await this.store.revokeAllUserSessions(user.id, now);
+
+    if (this.emailAdapter.sendPasswordChangedEmail) {
+      try {
+        await this.emailAdapter.sendPasswordChangedEmail({
+          toEmail: user.email,
+          fullName: user.fullName,
+          locale: input.locale ?? "en",
+        });
+      } catch (err) {
+        console.error("[Revix Email] Failed to send password changed email:", err);
+      }
+    }
 
     await this.store.recordAuditLog({
       actorUserId: user.id,
