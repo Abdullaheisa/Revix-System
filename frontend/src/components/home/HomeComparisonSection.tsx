@@ -213,12 +213,14 @@ export function HomeComparisonSection({ isRtl }: HomeComparisonSectionProps) {
             <div
               aria-hidden="true"
               data-visible={spineVisible ? "true" : "false"}
-              className="revix-comparison-spine revix-bar-sheen pointer-events-none absolute top-0 bottom-0 hidden md:block md:end-[140px] md:w-[64px] lg:end-[160px] lg:w-[160px] rounded-[12px]"
+              className="revix-comparison-spine pointer-events-none absolute top-0 bottom-0 hidden overflow-hidden md:block md:end-[140px] md:w-[64px] lg:end-[160px] lg:w-[160px] rounded-[12px]"
               style={{
                 background:
                   "linear-gradient(180deg, #1B6B3C 0%, #14532D 50%, #0F4527 100%)",
               }}
-            />
+            >
+              <span className="revix-spine-sheen pointer-events-none absolute inset-0" />
+            </div>
 
             {/* Groups */}
             <div className="relative z-10 space-y-2.5">
@@ -255,7 +257,7 @@ export function HomeComparisonSection({ isRtl }: HomeComparisonSectionProps) {
                               ? { animationDelay: `${rowIdx * 55}ms` }
                               : undefined
                           }
-                          className={`group grid grid-cols-1 gap-1.5 rounded-lg py-2.5 transition-colors duration-200 hover:bg-[#EDF1EE]/55 md:grid-cols-[1fr_64px_140px] md:items-center md:gap-0 lg:grid-cols-[1fr_160px_160px] ${
+                          className={`group grid grid-cols-1 gap-1.5 py-2.5 transition-colors duration-200 md:grid-cols-[1fr_64px_140px] md:items-center md:gap-0 lg:grid-cols-[1fr_160px_160px] ${
                             spineVisible ? "revix-chat-pop" : ""
                           }`}
                         >

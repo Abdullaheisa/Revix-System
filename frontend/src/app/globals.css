@@ -853,7 +853,8 @@ select.revix-select::picker-icon {
   .revix-live-dot,
   .revix-question-pulse,
   .revix-window-breathe,
-  .revix-hero-bar-pulse {
+  .revix-hero-bar-pulse,
+  .revix-spine-sheen::after {
     animation: none !important;
   }
   .revix-reveal {
@@ -1062,6 +1063,31 @@ select.revix-select::picker-icon {
 
 .revix-hero-bar-pulse {
   animation: revix-hero-bar-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes revix-spine-sheen-sweep {
+  0%,
+  45% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(200%);
+  }
+}
+
+.revix-spine-sheen::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 36%;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(255, 255, 255, 0.14),
+    transparent
+  );
+  animation: revix-spine-sheen-sweep 4s ease-in-out infinite;
 }
 
 /* Whole-page scroll reveal system (GPU transform + opacity only) */
