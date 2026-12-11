@@ -12,8 +12,6 @@ import {
   type PlatformPaymentMethod,
 } from "@/store/api/platformAdminApi";
 import { StudioModal } from "@/components/shared/workspace";
-import { DataTable } from "@/components/ui/DataTable";
-import { TableEmptyRow } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { FormInput } from "@/components/ui/FormField";
 import { RevixSelect } from "@/components/ui/RevixSelect";
@@ -24,13 +22,98 @@ import {
   BILLING_STATUS_META,
   MODE_LABELS,
   PAYMENT_METHOD_META,
-  evaluateServerHealth,
   fmtDate,
-  formatStorageBytes,
 } from "./platformAdminMeta";
 
 interface PlatformAdminDashboardProps {
   isRtl: boolean;
+}
+
+function getExpiryInfo(
+  c: PlatformCompanyDto,
+  isRtl: boolean,
+): {
+  label: string;
+  dateText: string;
+  pillText: string;
+  pillCls: string;
+  needsAttention: boolean;
+} {
+  if (c.billingStatus === "suspended") {
+    return {
+      label: isRtl ? "حالة الحساب" : "Account status",
+      dateText: isRtl ? "الحساب موقوف حالياً" : "Currently suspended",
+      pillText: isRtl ? "موقوف" : "Suspended",
+      pillCls: "bg-[#B42318]/10 text-[#B42318]",
+      needsAttention: true,
+    };
+  }
+
+  const target = c.billingStatus === "paid" ? c.paidUntil : c.trialEndsAt;
+  const label =
+    c.billingStatus === "paid"
+      ? isRtl
+        ? "ساري حتى"
+        : "Paid until"
+      : isRtl
+        ? "تنتهي التجربة"
+        : "Trial ends";
+
+  if (!target) {
+    return {
+      label,
+      dateText: isRtl ? "غير محدد" : "Not set",
+      pillText: isRtl ? "بدون تاريخ" : "No expiry",
+      pillCls: "bg-[#EDF1EE] text-[#5A6A61]",
+      needsAttention: false,
+    };
+  }
+
+  const dateText = fmtDate(target);
+  const diffDays = Math.ceil(
+    (new Date(target).getTime() - Date.now()) / (1000 * 60 * 60 * 24),
+  );
+
+  if (diffDays < 0) {
+    const abs = Math.abs(diffDays);
+    return {
+      label,
+      dateText,
+      pillText: isRtl ? `منتهي منذ ${abs} يوم` : `Expired ${abs}d ago`,
+      pillCls: "bg-[#B42318]/10 text-[#B42318]",
+      needsAttention: true,
+    };
+  }
+  if (diffDays <= 7) {
+    return {
+      label,
+      dateText,
+      pillText:
+        diffDays === 0
+          ? isRtl
+            ? "ينتهي اليوم"
+            : "Ends today"
+          : isRtl
+            ? `متبقي ${diffDays} أيام`
+            : `${diffDays}d left`,
+      pillCls: "bg-amber-50 text-amber-800 border border-amber-200",
+      needsAttention: true,
+    };
+  }
+  return {
+    label,
+    dateText,
+    pillText: isRtl ? `متبقي ${diffDays} يوم` : `${diffDays}d left`,
+    pillCls: "bg-[#EDF1EE] text-[#14532D]",
+    needsAttention: false,
+  };
+}
+
+function getCompanyInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "RX";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] ?? ""}${words[1][0] ?? ""}`.toUpperCase();
 }
 
 export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
@@ -48,24 +131,33 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
     useRecordCompanyPaymentMutation();
 
   const overview = overviewRes?.data;
-  const companies = useMemo(() => companiesRes?.data ?? [], [companiesRes?.data]);
+  const companies = useMemo(
+    () => companiesRes?.data ?? [],
+    [companiesRes?.data],
+  );
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | CompanyBillingStatus>("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | CompanyBillingStatus
+  >("all");
   const [viewMode, setViewMode] = useState<"tree" | "flat">("tree");
-  const [expandedParentIds, setExpandedParentIds] = useState<Record<string, boolean>>({});
+  const [expandedParentIds, setExpandedParentIds] = useState<
+    Record<string, boolean>
+  >({});
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Quick Record Payment Modal
-  const [payingCompany, setPayingCompany] = useState<PlatformCompanyDto | null>(null);
+  const [payingCompany, setPayingCompany] = useState<PlatformCompanyDto | null>(
+    null,
+  );
   const [payAmount, setPayAmount] = useState("");
   const [payCurrency, setPayCurrency] = useState("KWD");
-  const [payMethod, setPayMethod] = useState<PlatformPaymentMethod>("bank_transfer");
+  const [payMethod, setPayMethod] =
+    useState<PlatformPaymentMethod>("bank_transfer");
   const [payMonths, setPayMonths] = useState(1);
   const [payRef, setPayRef] = useState("");
 
-  // Map children by parentCompanyId
   const childrenByParent = useMemo(() => {
     const map = new Map<string, PlatformCompanyDto[]>();
     const companyIdSet = new Set(companies.map((c) => c.id));
@@ -83,10 +175,28 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
     return map;
   }, [companies]);
 
+  const statusCounts = useMemo(() => {
+    const counts = {
+      all: companies.length,
+      paid: 0,
+      trial: 0,
+      unpaid: 0,
+      suspended: 0,
+    };
+    for (const c of companies) {
+      counts[c.billingStatus] = (counts[c.billingStatus] ?? 0) + 1;
+    }
+    return counts;
+  }, [companies]);
+
+  const attentionCount = useMemo(
+    () => companies.filter((c) => getExpiryInfo(c, isRtl).needsAttention).length,
+    [companies, isRtl],
+  );
+
   const topRows = useMemo(() => {
     if (viewMode === "flat") return companies;
     const companyIdSet = new Set(companies.map((c) => c.id));
-    // Include parent/independent companies + any local company that has no linked parent
     return companies.filter(
       (c) =>
         c.operatingMode !== "local_partner" ||
@@ -98,7 +208,9 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
   const filteredTopRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const matchesCompany = (c: PlatformCompanyDto) => {
-      if (statusFilter !== "all" && c.billingStatus !== statusFilter) return false;
+      if (statusFilter !== "all" && c.billingStatus !== statusFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
@@ -120,16 +232,10 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
     });
   }, [topRows, searchQuery, statusFilter, viewMode, childrenByParent]);
 
-  const revenueSummary = useMemo(() => {
-    const entries = Object.entries(overview?.revenueByCurrency ?? {});
-    if (entries.length === 0) return "0";
-    return entries
-      .map(([curr, total]) => `${Number(total).toLocaleString()} ${curr}`)
-      .join(" · ");
-  }, [overview?.revenueByCurrency]);
-
-  const telemetry = overview?.serverTelemetry;
-  const health = evaluateServerHealth(telemetry);
+  const revenueEntries = useMemo(
+    () => Object.entries(overview?.revenueByCurrency ?? {}),
+    [overview?.revenueByCurrency],
+  );
 
   const toggleExpand = (id: string) => {
     setExpandedParentIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -155,7 +261,9 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
           : `Extended trial by 14 days for ${c.name}.`,
       );
     } catch (err) {
-      setErrorMsg(getApiErrorMessage(err) || (isRtl ? "تعذر التحديث." : "Failed."));
+      setErrorMsg(
+        getApiErrorMessage(err) || (isRtl ? "تعذر التحديث." : "Failed."),
+      );
     }
   }
 
@@ -179,7 +287,10 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
             : `Reactivated ${c.name}.`,
       );
     } catch (err) {
-      setErrorMsg(getApiErrorMessage(err) || (isRtl ? "تعذر تحديث الحالة." : "Failed."));
+      setErrorMsg(
+        getApiErrorMessage(err) ||
+          (isRtl ? "تعذر تحديث الحالة." : "Failed."),
+      );
     }
   }
 
@@ -211,232 +322,271 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
       setPayAmount("");
       setPayRef("");
     } catch (err) {
-      setErrorMsg(getApiErrorMessage(err) || (isRtl ? "تعذر تسجيل الدفعة." : "Failed."));
+      setErrorMsg(
+        getApiErrorMessage(err) ||
+          (isRtl ? "تعذر تسجيل الدفعة." : "Failed."),
+      );
     }
   }
 
-  const renderCompanyRow = (c: PlatformCompanyDto, isChild = false) => {
-    const meta = BILLING_STATUS_META[c.billingStatus] ?? BILLING_STATUS_META.trial;
+  const renderCompanyCard = (c: PlatformCompanyDto, isChild = false) => {
+    const meta =
+      BILLING_STATUS_META[c.billingStatus] ?? BILLING_STATUS_META.trial;
     const modeMeta = MODE_LABELS[c.operatingMode];
-    const validDate =
-      c.billingStatus === "paid" ? fmtDate(c.paidUntil) : fmtDate(c.trialEndsAt);
-    const kids = viewMode === "tree" && !isChild ? childrenByParent.get(c.id) ?? [] : [];
+    const expiry = getExpiryInfo(c, isRtl);
+    const kids =
+      viewMode === "tree" && !isChild ? childrenByParent.get(c.id) ?? [] : [];
     const isExpanded = Boolean(expandedParentIds[c.id]);
-
-    const treeBranches = kids.reduce((acc, k) => acc + k.branchCount, c.branchCount);
-    const treeVehicles = kids.reduce((acc, k) => acc + k.vehicleCount, c.vehicleCount);
-    const treeStorage = kids.reduce(
-      (acc, k) => acc + (k.storageTotalBytes ?? 0),
-      c.storageTotalBytes ?? 0,
-    );
 
     return (
       <Fragment key={c.id}>
-        <tr
-          className={`transition-colors ${
+        <div
+          className={`rounded-2xl border transition-colors ${
             isChild
-              ? "bg-slate-50/90 hover:bg-slate-100/75"
-              : "bg-white hover:bg-slate-50/70"
+              ? "ms-6 border-[#DCE4DF] bg-[#EDF1EE]/40 p-4 sm:ms-10"
+              : "border-[#DCE4DF] bg-white p-5 hover:border-[#CBD7CF]"
           }`}
         >
-          {/* Company & Hierarchy */}
-          <td className="px-4 py-3.5">
-            <div className={`flex items-start gap-2.5 ${isChild ? "ps-6" : ""}`}>
-              {isChild ? (
-                <span className="mt-1 font-mono text-xs text-slate-400 select-none">
-                  {isRtl ? "└─" : "└─"}
-                </span>
-              ) : kids.length > 0 ? (
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            {/* 1. Company Identity & Owner */}
+            <div className="flex min-w-0 flex-1 items-start gap-3.5">
+              <div
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border font-mono text-xs font-extrabold ${
+                  isChild
+                    ? "border-[#CBD7CF] bg-white text-[#175B31]"
+                    : "border-[#DCE4DF] bg-[#EDF1EE] text-[#14532D]"
+                }`}
+              >
+                {getCompanyInitials(c.name)}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/platform-admin/companies/${c.id}`}
+                    className="text-[15px] font-extrabold text-[#0E3B20] hover:text-[#14532D] hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.cls}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${meta.dotCls}`} />
+                    {isRtl ? meta.ar : meta.en}
+                  </span>
+                  <span
+                    className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${
+                      modeMeta?.badgeCls ??
+                      "border-[#DCE4DF] bg-[#EDF1EE] text-[#3A463F]"
+                    }`}
+                  >
+                    {modeMeta
+                      ? isRtl
+                        ? modeMeta.ar
+                        : modeMeta.en
+                      : c.operatingMode}
+                  </span>
+                </div>
+
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5A6A61]">
+                  <span>
+                    {isRtl ? "المالك:" : "Owner:"}{" "}
+                    <strong className="font-semibold text-[#12351F]">
+                      {c.ownerName || "—"}
+                    </strong>
+                  </span>
+                  {(c.ownerEmail || c.email) && (
+                    <span className="truncate font-mono text-[11.5px]" dir="ltr">
+                      {c.ownerEmail || c.email}
+                    </span>
+                  )}
+                  <span className="rounded bg-[#EDF1EE] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#14532D]">
+                    {c.countryCode}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Clear 4-Metric Strip + Subscription Validity */}
+            <div className="flex flex-wrap items-center gap-3 xl:justify-end">
+              {/* Simple 4 Numbers */}
+              <div className="grid grid-cols-4 divide-x divide-[#DCE4DF] rounded-xl border border-[#DCE4DF] bg-[#EDF1EE]/35 text-center rtl:divide-x-reverse">
+                <div className="px-3 py-1.5">
+                  <div className="font-mono text-sm font-extrabold text-[#0E3B20]">
+                    {c.branchCount}
+                  </div>
+                  <div className="text-[10.5px] text-[#5A6A61]">
+                    {isRtl ? "الفروع" : "Branches"}
+                  </div>
+                </div>
+                <div className="px-3 py-1.5">
+                  <div className="font-mono text-sm font-extrabold text-[#0E3B20]">
+                    {c.vehicleCount}
+                  </div>
+                  <div className="text-[10.5px] text-[#5A6A61]">
+                    {isRtl ? "السيارات" : "Vehicles"}
+                  </div>
+                </div>
+                <div className="px-3 py-1.5">
+                  <div className="font-mono text-sm font-extrabold text-[#0E3B20]">
+                    {c.contractCount}
+                  </div>
+                  <div className="text-[10.5px] text-[#5A6A61]">
+                    {isRtl ? "العقود" : "Contracts"}
+                  </div>
+                </div>
+                <div className="px-3 py-1.5">
+                  <div className="font-mono text-sm font-extrabold text-[#0E3B20]">
+                    {c.memberCount}
+                  </div>
+                  <div className="text-[10.5px] text-[#5A6A61]">
+                    {isRtl ? "الموظفون" : "Users"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Subscription Validity Box */}
+              <div className="min-w-[165px] rounded-xl border border-[#DCE4DF] bg-white px-3.5 py-2">
+                <div className="text-[10.5px] font-medium text-[#5A6A61]">
+                  {expiry.label}
+                </div>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <span
+                    className="font-mono text-xs font-bold text-[#0E3B20]"
+                    dir="ltr"
+                  >
+                    {expiry.dateText}
+                  </span>
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${expiry.pillCls}`}
+                  >
+                    {expiry.pillText}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Bar: Network Expand (if parent) + Clear Actions */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EDF1EE] pt-3.5">
+            <div>
+              {kids.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => toggleExpand(c.id)}
-                  title={isRtl ? "عرض / إخفاء الشركات المحلية" : "Toggle local companies"}
-                  className="mt-0.5 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
+                  aria-expanded={isExpanded}
+                  className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-[#CBD7CF] bg-[#EDF1EE]/70 px-3 text-xs font-bold text-[#14532D] transition-colors hover:bg-[#EDF1EE]"
                 >
+                  <RevixIcon name="network" size={13} />
+                  <span>
+                    {isRtl
+                      ? `تتبعها ${kids.length} شركة محلية`
+                      : `${kids.length} local partner(s)`}
+                  </span>
                   <RevixIcon
                     name={isExpanded ? "chevron-up" : "chevron-down"}
                     size={13}
                   />
                 </button>
               ) : (
-                <span className="mt-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-slate-100 text-slate-400">
-                  <RevixIcon name="building-2" size={12} />
+                <span className="text-[11.5px] text-[#5A6A61]">
+                  {c.totalPaidAmount > 0
+                    ? isRtl
+                      ? `إجمالي المدفوع: ${c.totalPaidAmount.toLocaleString()} ${c.lastPaidCurrency || c.baseCurrency}`
+                      : `Total paid: ${c.totalPaidAmount.toLocaleString()} ${c.lastPaidCurrency || c.baseCurrency}`
+                    : isRtl
+                      ? "لم تُسجّل مدفوعات بعد"
+                      : "No payments recorded yet"}
                 </span>
               )}
-
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Link
-                    href={`/platform-admin/companies/${c.id}`}
-                    className="font-bold text-slate-900 hover:text-revix-primary hover:underline"
-                  >
-                    {c.name}
-                  </Link>
-                  <span
-                    className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-bold ${
-                      modeMeta?.badgeCls ?? "border-slate-200 bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    {modeMeta ? (isRtl ? modeMeta.ar : modeMeta.en) : c.operatingMode}
-                  </span>
-                  {kids.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => toggleExpand(c.id)}
-                      className="cursor-pointer rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
-                    >
-                      {kids.length} {isRtl ? "محلية" : "local"}
-                    </button>
-                  )}
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                  <span className="font-mono font-semibold">{c.countryCode}</span>
-                  <span>·</span>
-                  <span>{c.ownerName || "—"}</span>
-                  {c.ownerUserId ? (
-                    <Link
-                      href={`/platform-admin/users/${c.ownerUserId}`}
-                      className="font-mono text-[10.5px] text-revix-primary hover:underline"
-                      dir="ltr"
-                    >
-                      ({c.ownerEmail || c.email})
-                    </Link>
-                  ) : (
-                    <span className="font-mono text-[10.5px]" dir="ltr">
-                      ({c.ownerEmail || c.email})
-                    </span>
-                  )}
-                </div>
-              </div>
             </div>
-          </td>
 
-          {/* Scale: Branches / Vehicles / Contracts */}
-          <td className="px-3 py-3.5 text-center whitespace-nowrap">
-            <div className="font-mono text-xs font-bold text-slate-900" dir="ltr">
-              {c.branchCount}B · {c.vehicleCount}V · {c.contractCount}C
-            </div>
-            {kids.length > 0 && (
-              <div className="mt-0.5 text-[10.5px] font-medium text-emerald-700">
-                {isRtl ? "إجمالي الشجرة:" : "Tree:"}{" "}
-                <span className="font-mono font-bold" dir="ltr">
-                  {treeBranches}B · {treeVehicles}V
-                </span>
-              </div>
-            )}
-          </td>
-
-          {/* Server Footprint */}
-          <td className="px-3 py-3.5 text-center whitespace-nowrap">
-            <div className="font-mono text-xs font-bold text-slate-800" dir="ltr">
-              {formatStorageBytes(kids.length > 0 ? treeStorage : c.storageTotalBytes)}
-            </div>
-            <div className="mt-0.5 font-mono text-[10.5px] text-slate-500" dir="ltr">
-              {(c.dbRecordCount ?? 0).toLocaleString()} rows ·{" "}
-              {c.partnerApiRequestsTotal.toLocaleString()} API
-            </div>
-          </td>
-
-          {/* Billing Status & Expiry */}
-          <td className="px-3 py-3.5 text-center whitespace-nowrap">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.cls}`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${meta.dotCls}`} />
-              {isRtl ? meta.ar : meta.en}
-            </span>
-            <div className="mt-1 font-mono text-[10.5px] text-slate-500" dir="ltr">
-              {validDate}
-            </div>
-          </td>
-
-          {/* Quick Actions */}
-          <td className="px-4 py-3.5 text-end whitespace-nowrap">
-            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setPayingCompany(c);
                   setPayCurrency(c.baseCurrency || "KWD");
                 }}
-                className="inline-flex h-7 cursor-pointer items-center rounded-lg bg-revix-primary px-2.5 text-[11px] font-bold text-white transition-colors hover:bg-revix-primary-hover"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#14532D] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#0E3B20]"
               >
-                {isRtl ? "تسجيل دفعة" : "Pay"}
+                <RevixIcon name="credit-card" size={13} />
+                <span>{isRtl ? "تسجيل دفعة" : "Record Payment"}</span>
               </button>
+
               <button
                 type="button"
                 disabled={isUpdatingStatus}
                 onClick={() => void handleExtendTrial14d(c)}
-                className="inline-flex h-7 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-[#DCE4DF] bg-white px-3 text-xs font-semibold text-[#12351F] transition-colors hover:bg-[#EDF1EE] disabled:opacity-50"
               >
-                +14d
+                {isRtl ? "تمديد 14 يوم" : "+14 Days"}
               </button>
+
               <button
                 type="button"
                 disabled={isUpdatingStatus}
                 onClick={() => void handleToggleSuspend(c)}
-                className={`inline-flex h-7 cursor-pointer items-center rounded-lg border px-2 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                className={`inline-flex h-9 cursor-pointer items-center rounded-xl border px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${
                   c.billingStatus === "suspended"
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                    : "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                    ? "border-[#CBD7CF] bg-[#EDF1EE] text-[#14532D] hover:bg-[#DCE4DF]"
+                    : "border-[#B42318]/25 bg-[#B42318]/[0.06] text-[#B42318] hover:bg-[#B42318]/12"
                 }`}
               >
                 {c.billingStatus === "suspended"
                   ? isRtl
-                    ? "تفعيل"
+                    ? "إعادة تفعيل"
                     : "Activate"
                   : isRtl
-                    ? "إيقاف"
+                    ? "إيقاف مؤقت"
                     : "Suspend"}
               </button>
+
               <Link
                 href={`/platform-admin/companies/${c.id}`}
-                className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-bold text-slate-900 transition-colors hover:border-revix-primary hover:text-revix-primary"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#CBD7CF] bg-white px-3.5 text-xs font-bold text-[#0E3B20] transition-colors hover:border-[#14532D] hover:bg-[#EDF1EE]/60"
               >
-                <span>{isRtl ? "التفاصيل" : "Open"}</span>
-                <RevixIcon name="arrow-up-right" size={12} />
+                <span>{isRtl ? "فتح الملف" : "Open Details"}</span>
+                <RevixIcon name="arrow-up-right" size={13} />
               </Link>
             </div>
-          </td>
-        </tr>
+          </div>
+        </div>
 
-        {isExpanded && kids.map((child) => renderCompanyRow(child, true))}
+        {isExpanded && kids.map((child) => renderCompanyCard(child, true))}
       </Fragment>
     );
   };
 
   const totalCompaniesCount = overview?.totalCompanies ?? companies.length;
-  const paidPct =
-    totalCompaniesCount > 0
-      ? Math.round(((overview?.paidCompanies ?? 0) / totalCompaniesCount) * 100)
-      : 0;
-  const trialPct =
-    totalCompaniesCount > 0
-      ? Math.round(((overview?.trialCompanies ?? 0) / totalCompaniesCount) * 100)
-      : 0;
+  const paidCount = overview?.paidCompanies ?? statusCounts.paid;
+  const trialCount = overview?.trialCompanies ?? statusCounts.trial;
+  const inactiveCount =
+    (overview?.unpaidCompanies ?? statusCounts.unpaid) +
+    (overview?.suspendedCompanies ?? statusCounts.suspended);
 
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
-            {isRtl ? "إدارة الشركات والشبكات" : "Companies & Network Control"}
+          <h1 className="text-xl font-extrabold text-[#0E3B20] sm:text-2xl">
+            {isRtl ? "الشركات والاشتراكات" : "Companies & Subscriptions"}
           </h1>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1 text-[13px] text-[#5A6A61]">
             {isRtl
-              ? "تحكم مركزي في الشركات الأم والشركات المحلية التابعة لها، الاشتراكات، التحصيل، واستهلاك الموارد الحقيقي."
-              : "Centralized control over parent networks, local partner companies, billing status, and real infrastructure load."}
+              ? "نظرة واضحة على كل شركة، حالة اشتراكها، تاريخ الانتهاء، والإجراءات السريعة."
+              : "Clear overview of every company, subscription status, expiry date, and quick billing actions."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/platform-admin/resources"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50"
+            href="/platform-admin/invoices"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#DCE4DF] bg-white px-3.5 text-xs font-bold text-[#0E3B20] transition-colors hover:bg-[#EDF1EE]"
           >
-            <RevixIcon name="activity" size={14} className="text-revix-primary" />
-            <span>{isRtl ? "تقرير موارد السيرفر" : "Server Telemetry"}</span>
+            <RevixIcon name="wallet" size={14} className="text-[#14532D]" />
+            <span>{isRtl ? "الفواتير" : "Invoices"}</span>
           </Link>
           <Button
             type="button"
@@ -445,7 +595,7 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
               void refetchOverview();
               void refetchCompanies();
             }}
-            className="!min-h-0 h-9 px-3 text-xs"
+            className="!min-h-0 h-10 rounded-xl border-[#DCE4DF] px-3.5 text-xs text-[#0E3B20]"
           >
             <RevixIcon name="refresh-cw" size={14} />
             <span>{isRtl ? "تحديث" : "Refresh"}</span>
@@ -456,240 +606,249 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
       {feedback && <Alert variant="success" message={feedback} />}
       {errorMsg && <Alert variant="error" message={errorMsg} />}
 
-      {/* 4 High-Contrast Executive KPI Cards */}
+      {/* 4 Clear Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Card 1: Network Topology */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{isRtl ? "هيكل الشركات بالمنصة" : "Platform Companies"}</span>
-            <span className="rounded-lg bg-emerald-50 p-1.5 text-revix-primary">
-              <RevixIcon name="network" size={15} />
+        <div className="rounded-2xl border border-[#DCE4DF] bg-white p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#5A6A61]">
+            <span>{isRtl ? "إجمالي الشركات" : "Total Companies"}</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EDF1EE] text-[#14532D]">
+              <RevixIcon name="building-2" size={16} />
+            </span>
+          </div>
+          <div className="mt-3 font-mono text-3xl font-extrabold text-[#0E3B20]">
+            {totalCompaniesCount}
+          </div>
+          <p className="mt-2 text-xs text-[#5A6A61]">
+            {isRtl
+              ? `${overview?.topLevelCompanies ?? 0} رئيسية ومستقلة · ${overview?.localPartnerCompanies ?? 0} محلية`
+              : `${overview?.topLevelCompanies ?? 0} main · ${overview?.localPartnerCompanies ?? 0} local`}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#DCE4DF] bg-white p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#5A6A61]">
+            <span>{isRtl ? "الاشتراكات النشطة" : "Active Subscriptions"}</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EDF1EE] text-[#14532D]">
+              <RevixIcon name="shield-check" size={16} />
             </span>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-extrabold text-slate-900" dir="ltr">
-              {totalCompaniesCount}
+            <span className="font-mono text-3xl font-extrabold text-[#14532D]">
+              {paidCount}
             </span>
-            <span className="text-xs font-semibold text-slate-500">
-              {isRtl ? "شركة مسجلة" : "total"}
-            </span>
-          </div>
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-600">
-            <span>
-              {isRtl ? "أم ومستقلة:" : "Top-level:"}{" "}
-              <strong className="font-mono text-slate-900">
-                {overview?.topLevelCompanies ?? 0}
-              </strong>
-            </span>
-            <span>
-              {isRtl ? "محلية تابعة:" : "Local:"}{" "}
-              <strong className="font-mono text-indigo-700">
-                {overview?.localPartnerCompanies ?? 0}
-              </strong>
+            <span className="text-xs font-medium text-[#5A6A61]">
+              {isRtl ? "شركة مدفوعة" : "paid"}
             </span>
           </div>
+          <p className="mt-2 text-xs text-[#5A6A61]">
+            {isRtl
+              ? `${trialCount} في فترة التجربة · ${inactiveCount} متوقفة`
+              : `${trialCount} in trial · ${inactiveCount} inactive`}
+          </p>
         </div>
 
-        {/* Card 2: Subscription Health */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{isRtl ? "توزيع الاشتراكات" : "Billing Health"}</span>
-            <span className="rounded-lg bg-sky-50 p-1.5 text-sky-700">
-              <RevixIcon name="shield-check" size={15} />
+        <div className="rounded-2xl border border-[#DCE4DF] bg-white p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#5A6A61]">
+            <span>{isRtl ? "تحتاج متابعة" : "Needs Attention"}</span>
+            <span
+              className={`flex h-8 w-8 items-center justify-center rounded-xl ${
+                attentionCount > 0
+                  ? "bg-amber-50 text-amber-700"
+                  : "bg-[#EDF1EE] text-[#14532D]"
+              }`}
+            >
+              <RevixIcon name="clock" size={16} />
             </span>
           </div>
-          <div className="mt-3 flex items-baseline gap-2" dir="ltr">
-            <span className="font-mono text-2xl font-extrabold text-emerald-700">
-              {overview?.paidCompanies ?? 0}
+          <div className="mt-3 flex items-baseline gap-2">
+            <span
+              className={`font-mono text-3xl font-extrabold ${
+                attentionCount > 0 ? "text-amber-700" : "text-[#0E3B20]"
+              }`}
+            >
+              {attentionCount}
             </span>
-            <span className="text-xs text-slate-400">/</span>
-            <span className="font-mono text-lg font-bold text-sky-700">
-              {overview?.trialCompanies ?? 0}
-            </span>
-            <span className="text-xs text-slate-400">/</span>
-            <span className="font-mono text-lg font-bold text-rose-600">
-              {(overview?.unpaidCompanies ?? 0) + (overview?.suspendedCompanies ?? 0)}
+            <span className="text-xs font-medium text-[#5A6A61]">
+              {isRtl ? "شركة" : "companies"}
             </span>
           </div>
-          <div className="mt-3 space-y-1.5">
-            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div className="bg-emerald-500" style={{ width: `${paidPct}%` }} />
-              <div className="bg-sky-500" style={{ width: `${trialPct}%` }} />
-            </div>
-            <div className="flex justify-between text-[10.5px] text-slate-500">
-              <span>{isRtl ? "نشط / تجربة / متوقف" : "Paid / Trial / Inactive"}</span>
-              <Link href="/platform-admin/invoices" className="font-bold text-revix-primary hover:underline">
-                {isRtl ? "الفواتير ←" : "Invoices →"}
-              </Link>
-            </div>
-          </div>
+          <p className="mt-2 text-xs text-[#5A6A61]">
+            {isRtl
+              ? "تنتهي قريباً أو منتهية أو موقوفة"
+              : "Expiring within 7d, expired, or suspended"}
+          </p>
         </div>
 
-        {/* Card 3: Collected Revenue */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{isRtl ? "إجمالي الإيرادات المحصّلة" : "Collected Revenue"}</span>
-            <span className="rounded-lg bg-emerald-50 p-1.5 text-emerald-700">
-              <RevixIcon name="wallet" size={15} />
+        <div className="rounded-2xl border border-[#DCE4DF] bg-white p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#5A6A61]">
+            <span>{isRtl ? "الإيرادات المحصّلة" : "Collected Revenue"}</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EDF1EE] text-[#14532D]">
+              <RevixIcon name="wallet" size={16} />
             </span>
           </div>
-          <div className="mt-3 truncate font-mono text-xl font-extrabold text-slate-900" dir="ltr">
-            {revenueSummary}
-          </div>
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-600">
-            <span>
-              {isRtl ? "عمليات الدفع:" : "Payments:"}{" "}
-              <strong className="font-mono text-slate-900">
-                {overview?.totalPaymentsCount ?? 0}
-              </strong>
-            </span>
-            <Link href="/platform-admin/users" className="font-bold text-revix-primary hover:underline">
-              {isRtl ? "طرق الدفع ←" : "Methods →"}
-            </Link>
-          </div>
-        </div>
-
-        {/* Card 4: Operational & Server Pulse */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>{isRtl ? "الأسطول ونبض السيرفر" : "Fleet & Server Load"}</span>
-            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${health.badgeCls}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${health.dotCls}`} />
-              {telemetry ? `RAM ${health.ramPct}%` : "—"}
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-3 font-mono" dir="ltr">
-            <div>
-              <span className="text-xl font-extrabold text-slate-900">
-                {overview?.totalVehicles ?? 0}
+          <div className="mt-3 flex flex-wrap items-center gap-1.5" dir="ltr">
+            {revenueEntries.length === 0 ? (
+              <span className="font-mono text-3xl font-extrabold text-[#0E3B20]">
+                0
               </span>
-              <span className="ms-1 text-[11px] font-sans text-slate-500">
-                {isRtl ? "سيارة" : "veh"}
-              </span>
-            </div>
-            <span className="text-slate-300">·</span>
-            <div>
-              <span className="text-lg font-bold text-slate-800">
-                {overview?.totalBranches ?? 0}
-              </span>
-              <span className="ms-1 text-[11px] font-sans text-slate-500">
-                {isRtl ? "فرع" : "br"}
-              </span>
-            </div>
+            ) : (
+              revenueEntries.map(([curr, total]) => (
+                <span
+                  key={curr}
+                  className="inline-flex items-baseline gap-1 rounded-lg border border-[#DCE4DF] bg-[#EDF1EE]/60 px-2.5 py-1 font-mono text-sm font-extrabold text-[#0E3B20]"
+                >
+                  <span>{Number(total).toLocaleString()}</span>
+                  <span className="text-[10.5px] font-bold text-[#14532D]">
+                    {curr}
+                  </span>
+                </span>
+              ))
+            )}
           </div>
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-600">
-            <span className="font-mono" dir="ltr">
-              {telemetry
-                ? `RSS ${formatStorageBytes(telemetry.processRssBytes)} · DB ${formatStorageBytes(telemetry.dbSizeBytes)}`
-                : `${overview?.totalContracts ?? 0} Contracts`}
-            </span>
-            <Link href="/platform-admin/resources" className="font-bold text-revix-primary hover:underline">
-              {isRtl ? "السيرفر ←" : "Inspect →"}
-            </Link>
-          </div>
+          <p className="mt-2 text-xs text-[#5A6A61]">
+            {isRtl
+              ? `إجمالي العمليات المسجلة: ${overview?.totalPaymentsCount ?? 0}`
+              : `Recorded payments: ${overview?.totalPaymentsCount ?? 0}`}
+          </p>
         </div>
       </div>
 
-      {/* Companies Interactive Tree Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <h2 className="text-sm font-extrabold text-slate-900">
-              {isRtl ? "سجل الشركات والشبكات التابعة" : "Companies & Sub-Networks Directory"}
-            </h2>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setViewMode("tree")}
-                className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors ${
-                  viewMode === "tree"
-                    ? "bg-white text-slate-900 shadow-2xs"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                {isRtl ? "عرض شجري" : "Tree View"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("flat")}
-                className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors ${
-                  viewMode === "flat"
-                    ? "bg-white text-slate-900 shadow-2xs"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                {isRtl ? "عرض مسطح (الكل)" : "Flat List"}
-              </button>
-            </div>
+      {/* Filter & Search Bar */}
+      <div className="rounded-2xl border border-[#DCE4DF] bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Status Tabs */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(["all", "paid", "trial", "unpaid", "suspended"] as const).map(
+              (st) => {
+                const active = statusFilter === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                      active
+                        ? "border-[#14532D] bg-[#14532D] text-white"
+                        : "border-[#DCE4DF] bg-[#EDF1EE]/40 text-[#3A463F] hover:bg-[#EDF1EE] hover:text-[#0E3B20]"
+                    }`}
+                  >
+                    <span>
+                      {st === "all"
+                        ? isRtl
+                          ? "جميع الشركات"
+                          : "All Companies"
+                        : isRtl
+                          ? BILLING_STATUS_META[st].ar
+                          : BILLING_STATUS_META[st].en}
+                    </span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 font-mono text-[10.5px] ${
+                        active
+                          ? "bg-white/20 text-white"
+                          : "bg-white text-[#5A6A61]"
+                      }`}
+                    >
+                      {statusCounts[st]}
+                    </span>
+                  </button>
+                );
+              },
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Search + Tree Toggle */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
+              <RevixIcon
+                name="search"
+                size={14}
+                className="pointer-events-none absolute top-1/2 start-3 -translate-y-1/2 text-[#5A6A61]"
+              />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={isRtl ? "بحث باسم الشركة، المالك، الدولة..." : "Search company, owner, country..."}
-                className="h-9 w-60 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 outline-none transition-colors focus:border-revix-primary focus:bg-white"
+                placeholder={
+                  isRtl
+                    ? "ابحث باسم الشركة أو المالك..."
+                    : "Search company or owner..."
+                }
+                className="h-9 w-64 rounded-xl border border-[#DCE4DF] bg-[#EDF1EE]/45 ps-9 pe-8 text-xs text-[#12351F] outline-none transition-colors placeholder:text-[#5A6A61] focus:border-[#14532D] focus:bg-white"
               />
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {(["all", "paid", "trial", "unpaid", "suspended"] as const).map((st) => (
+              {searchQuery && (
                 <button
-                  key={st}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                    statusFilter === st
-                      ? "border-revix-primary bg-revix-primary text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                  }`}
+                  onClick={() => setSearchQuery("")}
+                  aria-label={isRtl ? "مسح البحث" : "Clear search"}
+                  className="absolute top-1/2 end-2.5 -translate-y-1/2 cursor-pointer text-[#5A6A61] hover:text-[#0E3B20]"
                 >
-                  {st === "all"
-                    ? isRtl
-                      ? "الكل"
-                      : "All"
-                    : isRtl
-                      ? BILLING_STATUS_META[st].ar
-                      : BILLING_STATUS_META[st].en}
+                  <RevixIcon name="x" size={13} />
                 </button>
-              ))}
+              )}
+            </div>
+
+            <div className="inline-flex rounded-xl border border-[#DCE4DF] bg-[#EDF1EE]/65 p-0.5 text-[11.5px]">
+              <button
+                type="button"
+                onClick={() => setViewMode("tree")}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                  viewMode === "tree"
+                    ? "bg-white text-[#0E3B20] shadow-2xs"
+                    : "text-[#5A6A61] hover:text-[#0E3B20]"
+                }`}
+              >
+                {isRtl ? "شجري" : "Grouped"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("flat")}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 font-semibold transition-colors ${
+                  viewMode === "flat"
+                    ? "bg-white text-[#0E3B20] shadow-2xs"
+                    : "text-[#5A6A61] hover:text-[#0E3B20]"
+                }`}
+              >
+                {isRtl ? "الكل" : "Flat"}
+              </button>
             </div>
           </div>
         </div>
+      </div>
 
-        <DataTable className="text-xs">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold text-slate-600">
-              <th className="px-4 py-3 text-start">{isRtl ? "الشركة والمالك" : "Company & Owner"}</th>
-              <th className="px-3 py-3 text-center">{isRtl ? "الفروع / الأسطول / العقود" : "Branches / Fleet / Contracts"}</th>
-              <th className="px-3 py-3 text-center">{isRtl ? "استهلاك السيرفر" : "Server Footprint"}</th>
-              <th className="px-3 py-3 text-center">{isRtl ? "الاشتراك والصلاحية" : "Billing & Expiry"}</th>
-              <th className="px-4 py-3 text-end">{isRtl ? "إجراءات سريعة" : "Quick Actions"}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200/80">
-            {isLoadingCompanies ? (
-              <tr>
-                <td colSpan={5} className="py-12 text-center text-xs text-slate-500">
-                  {isRtl ? "جاري تحميل بيانات الشركات..." : "Loading companies..."}
-                </td>
-              </tr>
-            ) : filteredTopRows.length === 0 ? (
-              <TableEmptyRow
-                colSpan={5}
-                title={isRtl ? "لا توجد شركات مطابقة" : "No matching companies"}
-                description={
-                  isRtl
-                    ? "جرّب تعديل البحث أو تغيير فلتر حالة الاشتراك."
-                    : "Try adjusting your search query or status filter."
-                }
-              />
-            ) : (
-              filteredTopRows.map((c) => renderCompanyRow(c, false))
-            )}
-          </tbody>
-        </DataTable>
+      {/* Companies List */}
+      <div className="space-y-3">
+        {isLoadingCompanies ? (
+          Array.from({ length: 3 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="animate-pulse rounded-2xl border border-[#DCE4DF] bg-white p-5"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 rounded-xl bg-[#EDF1EE]" />
+                  <div className="space-y-2">
+                    <div className="h-4 w-44 rounded bg-[#EDF1EE]" />
+                    <div className="h-3 w-64 rounded bg-[#EDF1EE]/70" />
+                  </div>
+                </div>
+                <div className="h-12 w-72 rounded-xl bg-[#EDF1EE]" />
+              </div>
+            </div>
+          ))
+        ) : filteredTopRows.length === 0 ? (
+          <div className="rounded-2xl border border-[#DCE4DF] bg-white px-6 py-12 text-center">
+            <p className="text-sm font-bold text-[#0E3B20]">
+              {isRtl ? "لا توجد شركات مطابقة" : "No matching companies"}
+            </p>
+            <p className="mt-1 text-xs text-[#5A6A61]">
+              {isRtl
+                ? "جرّب تعديل كلمة البحث أو اختيار فلتر آخر."
+                : "Try adjusting your search query or selecting another filter."}
+            </p>
+          </div>
+        ) : (
+          filteredTopRows.map((c) => renderCompanyCard(c, false))
+        )}
       </div>
 
       {/* Quick Record Payment Modal */}
@@ -742,12 +901,16 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
               </label>
               <RevixSelect
                 value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value as PlatformPaymentMethod)}
+                onChange={(e) =>
+                  setPayMethod(e.target.value as PlatformPaymentMethod)
+                }
                 options={(
                   Object.keys(PAYMENT_METHOD_META) as PlatformPaymentMethod[]
                 ).map((m) => ({
                   value: m,
-                  label: isRtl ? PAYMENT_METHOD_META[m].ar : PAYMENT_METHOD_META[m].en,
+                  label: isRtl
+                    ? PAYMENT_METHOD_META[m].ar
+                    : PAYMENT_METHOD_META[m].en,
                 }))}
               />
             </div>
@@ -757,7 +920,9 @@ export function PlatformAdminDashboard({ isRtl }: PlatformAdminDashboardProps) {
               max={60}
               label={isRtl ? "عدد الأشهر" : "Period (Months)"}
               value={String(payMonths)}
-              onChange={(e) => setPayMonths(Math.max(1, Number(e.target.value) || 1))}
+              onChange={(e) =>
+                setPayMonths(Math.max(1, Number(e.target.value) || 1))
+              }
               className="font-mono"
             />
           </div>
