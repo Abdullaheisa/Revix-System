@@ -503,6 +503,10 @@ export interface RentalContractDto {
   customerAddress?: string | null;
   customerWorkAddress?: string | null;
   currencyCode?: string;
+  companyName?: string | null;
+  companyLogoUrl?: string | null;
+  parentCompanyName?: string | null;
+  parentCompanyLogoUrl?: string | null;
 }
 
 export interface ContractExtensionDto {

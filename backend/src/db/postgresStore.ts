@@ -5052,6 +5052,10 @@ export class PostgresAuthDataStore implements AuthDataStore {
       customerWorkAddress: (r.customer_work_address as string | null) ?? null,
       branchName: (r.branch_name as string | undefined) ?? undefined,
       currencyCode: (r.currency_code as string | undefined)?.trim() || undefined,
+      companyName: (r.company_name as string | null) ?? null,
+      companyLogoUrl: (r.company_logo_url as string | null) ?? null,
+      parentCompanyName: (r.parent_company_name as string | null) ?? null,
+      parentCompanyLogoUrl: (r.parent_company_logo_url as string | null) ?? null,
     };
   }
 
@@ -5084,6 +5088,10 @@ export class PostgresAuthDataStore implements AuthDataStore {
               cu.address AS customer_address,
               cu.work_address AS customer_work_address,
               br.name AS branch_name,
+              comp.name AS company_name,
+              comp.logo_url AS company_logo_url,
+              COALESCE(pc.name, npc.name) AS parent_company_name,
+              COALESCE(pc.logo_url, npc.logo_url) AS parent_company_logo_url,
               COALESCE(NULLIF(TRIM(br.currency_code), ''), NULLIF(TRIM(comp.base_currency), ''), 'EGP') AS currency_code,
               COALESCE(rcu.full_name, rcu.email) AS created_by_user_name,
               rcu.signature_data_url AS created_by_user_signature_data_url,
@@ -5103,6 +5111,15 @@ export class PostgresAuthDataStore implements AuthDataStore {
        JOIN customers cu ON cu.id = rc.customer_id
        LEFT JOIN branches br ON br.id = rc.branch_id
        LEFT JOIN companies comp ON comp.id = rc.company_id
+       LEFT JOIN companies pc ON pc.id = comp.parent_company_id
+       LEFT JOIN LATERAL (
+         SELECT mc.name, mc.logo_url
+         FROM company_network_links cnl
+         JOIN companies mc ON mc.id = cnl.main_company_id
+         WHERE cnl.local_company_id = comp.id AND cnl.status != 'revoked'
+         ORDER BY cnl.created_at DESC
+         LIMIT 1
+       ) npc ON TRUE
        LEFT JOIN users rcu ON rcu.id = rc.created_by_user_id
        LEFT JOIN users ccu ON ccu.id = rc.cancelled_by_user_id
        LEFT JOIN users rcvu ON rcvu.id = rc.received_by_user_id

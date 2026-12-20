@@ -6,7 +6,10 @@ import {
   type RentalContractDto,
 } from "@/store/api/fleetApi";
 import { useUpdateMySignatureMutation } from "@/store/api/authApi";
-import { useGetWorkspaceContextQuery, type CompanyDto } from "@/store/api/workspaceApi";
+import {
+  useGetWorkspaceContextQuery,
+  type CompanyDto,
+} from "@/store/api/workspaceApi";
 import { RevixIcon } from "@/components/ui/RevixIcons";
 import { SignaturePadModal } from "@/components/shared/SignaturePadModal";
 import { Alert } from "@/components/ui/Alert";
@@ -17,6 +20,8 @@ import {
   DEFAULT_CONTRACT_TERMS_EN,
 } from "@/lib/constants/contractTerms";
 
+type ContractLang = "ar" | "en";
+
 interface RentalContractPrintModalProps {
   contract: RentalContractDto | null;
   isRtl: boolean;
@@ -25,7 +30,10 @@ interface RentalContractPrintModalProps {
   autoPrint?: boolean;
 }
 
-function splitClauses(raw: string | null | undefined, fallback: string): string[] {
+function splitClauses(
+  raw: string | null | undefined,
+  fallback: string,
+): string[] {
   const source = raw?.trim() ? raw : fallback;
   return source
     .split(/\r?\n/)
@@ -40,19 +48,40 @@ function formatTime(isoDateOrTimestamp: string | undefined): string {
   return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
-function CompanyPrintHeader({ company }: { company: CompanyDto | null }) {
-  const nameArOrEn = company?.legalName || company?.name || "Revix Car Rental";
-  const nameEn = company?.name || "Revix Car Rental";
+function CompanyPrintHeader({
+  company,
+  contract,
+  lang,
+}: {
+  company: CompanyDto | null;
+  contract: RentalContractDto;
+  lang: ContractLang;
+}) {
+  const isAr = lang === "ar";
+  const localLogo = company?.logoUrl || contract.companyLogoUrl || null;
+  const localName =
+    company?.legalName ||
+    company?.name ||
+    contract.companyName ||
+    (isAr ? "شركة تأجير سيارات" : "Revix Car Rental");
+  const localAlt = company?.name || contract.companyName || "Revix Car Rental";
+  const parentLogo = contract.parentCompanyLogoUrl || null;
+  const parentName = contract.parentCompanyName || (isAr ? "الشركة الأم" : "Parent Company");
   const accent = company?.brandColor || "#14532D";
 
   return (
-    <div className="flex items-center justify-between gap-4 border-b-2 pb-2.5" style={{ borderColor: accent }}>
-      <div className="flex items-center gap-3">
-        {company?.logoUrl ? (
+    <div
+      className="flex items-center justify-between gap-4 border-b-2 pb-2.5"
+      style={{ borderColor: accent }}
+      dir={isAr ? "rtl" : "ltr"}
+    >
+      {/* Local / Operating Company Logo */}
+      <div className="flex shrink-0 items-center gap-2.5">
+        {localLogo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={company.logoUrl}
-            alt={nameEn}
+            src={localLogo}
+            alt={localAlt}
             className="h-14 w-auto max-w-[140px] object-contain"
           />
         ) : (
@@ -60,26 +89,62 @@ function CompanyPrintHeader({ company }: { company: CompanyDto | null }) {
             className="flex h-12 w-12 items-center justify-center rounded-lg text-lg font-black text-white"
             style={{ backgroundColor: accent }}
           >
-            {nameEn.slice(0, 2).toUpperCase()}
+            {localAlt.slice(0, 2).toUpperCase()}
           </div>
         )}
       </div>
 
-      <div className="text-end leading-tight">
-        <div className="text-base font-extrabold text-slate-900">{nameArOrEn}</div>
-        {nameEn && nameEn !== nameArOrEn && (
-          <div className="text-xs font-bold text-slate-700">{nameEn}</div>
+      {/* Company Name & Contact Info */}
+      <div
+        className={`min-w-0 flex-1 leading-tight ${
+          parentLogo ? "text-center" : "text-end"
+        }`}
+      >
+        <div className="text-base font-extrabold text-slate-900">
+          {localName}
+        </div>
+        {company?.name && company.name !== localName && (
+          <div className="text-xs font-bold text-slate-700">{company.name}</div>
         )}
-        <div className="mt-1 flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-[10px] text-slate-600" dir="ltr">
+        <div
+          className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-600 ${
+            parentLogo ? "justify-center" : "justify-end"
+          }`}
+          dir="ltr"
+        >
           {company?.phone && <span>Tel: {company.phone}</span>}
           {company?.email && <span>{company.email}</span>}
         </div>
       </div>
+
+      {/* Parent Company Logo (only shown for local partner companies) */}
+      {parentLogo && (
+        <div className="flex shrink-0 flex-col items-center gap-0.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={parentLogo}
+            alt={parentName}
+            className="h-12 w-auto max-w-[130px] object-contain"
+          />
+          <span className="text-[8.5px] font-semibold text-slate-500">
+            {parentName}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
 
-function CompanyPrintFooter({ company }: { company: CompanyDto | null }) {
+function CompanyPrintFooter({
+  company,
+  contract,
+  lang,
+}: {
+  company: CompanyDto | null;
+  contract: RentalContractDto;
+  lang: ContractLang;
+}) {
+  const isAr = lang === "ar";
   const accent = company?.brandColor || "#14532D";
   const addressLine = [company?.address, company?.city, company?.postalCode]
     .filter(Boolean)
@@ -89,81 +154,91 @@ function CompanyPrintFooter({ company }: { company: CompanyDto | null }) {
     <div
       className="revix-print-footer mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t pt-1.5 text-[10px] text-slate-600"
       style={{ borderColor: accent }}
+      dir={isAr ? "rtl" : "ltr"}
     >
       <div dir="ltr" className="font-mono font-semibold text-slate-800">
         {company?.phone ? `Tel: ${company.phone}` : ""}
         {company?.phone && company?.email ? "  |  " : ""}
         {company?.email || ""}
       </div>
-      <div className="text-end">{addressLine || company?.name || ""}</div>
+      <div className="text-end">
+        {addressLine || company?.name || contract.companyName || ""}
+      </div>
     </div>
   );
 }
 
 function SignatureBox({
-  labelAr,
-  labelEn,
+  label,
+  lang,
   signatureDataUrl,
   subLabel,
   onClick,
 }: {
-  labelAr: string;
-  labelEn: string;
+  label: string;
+  lang: ContractLang;
   signatureDataUrl?: string | null;
   subLabel?: string | null;
   onClick?: () => void;
 }) {
+  const isAr = lang === "ar";
   return (
     <div
       onClick={onClick}
-      className={`brand-box flex flex-col justify-between rounded-lg border bg-white p-1.5 min-h-[66px] ${
-        onClick ? "cursor-pointer hover:opacity-90 transition-opacity" : ""
+      className={`brand-box flex min-h-[68px] flex-col justify-between rounded-lg border bg-white p-1.5 ${
+        onClick ? "cursor-pointer transition-opacity hover:opacity-90" : ""
       }`}
     >
-      <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-slate-700 border-b border-slate-200 pb-1">
-        <span>{labelEn}</span>
-        <span>{labelAr}</span>
+      <div className="border-b border-slate-200 pb-1 text-center text-[10px] font-bold text-slate-700">
+        {label}
       </div>
       <div className="flex flex-1 items-center justify-center py-1">
         {signatureDataUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={signatureDataUrl} alt={labelEn} className="max-h-11 max-w-full object-contain" />
+          <img
+            src={signatureDataUrl}
+            alt={label}
+            className="max-h-11 max-w-full object-contain"
+          />
         ) : (
           <span className="text-[10px] text-slate-400">
-            {onClick ? "اضغط للتوقيع / Click to sign" : ""}
+            {onClick ? (isAr ? "اضغط للتوقيع" : "Click to sign") : ""}
           </span>
         )}
       </div>
       {subLabel && (
-        <div className="text-center text-[9px] font-medium text-slate-500 truncate">{subLabel}</div>
+        <div className="truncate text-center text-[9px] font-medium text-slate-500">
+          {subLabel}
+        </div>
       )}
     </div>
   );
 }
 
-function BilingualRow({
-  labelEn,
-  labelAr,
+function ContractRow({
+  label,
   value,
   mono = false,
 }: {
-  labelEn: string;
-  labelAr: string;
+  label: string;
   value?: string | number | null;
   mono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-12 items-center border-b border-dotted border-slate-300 py-[2.5px] text-[10px]">
-      <div className="col-span-4 text-start font-medium text-slate-600">{labelEn} :</div>
-      <div
-        className={`col-span-4 text-center font-semibold text-slate-900 truncate ${
+    <div className="flex items-center justify-between gap-2 border-b border-dotted border-slate-300 py-[3px] text-[10px]">
+      <span className="shrink-0 font-semibold text-slate-600">{label}</span>
+      <span
+        className={`truncate font-semibold text-slate-900 ${
           mono ? "font-mono" : ""
         }`}
-        dir="ltr"
+        dir={mono ? "ltr" : undefined}
       >
-        {value !== undefined && value !== null && String(value).trim() !== "" ? value : "—"}
-      </div>
-      <div className="col-span-4 text-end font-semibold text-slate-700">: {labelAr}</div>
+        {value !== undefined &&
+        value !== null &&
+        String(value).trim() !== ""
+          ? value
+          : "—"}
+      </span>
     </div>
   );
 }
@@ -177,23 +252,32 @@ export function RentalContractPrintModal({
 }: RentalContractPrintModalProps) {
   const autoPrintedIdRef = useRef<string | null>(null);
   const { data: ctx } = useGetWorkspaceContextQuery();
-  const [signContract, { isLoading: isSigning }] = useSignRentalContractMutation();
-  const [updateMySignature, { isLoading: isSavingEmpSig }] = useUpdateMySignatureMutation();
-  const [signTarget, setSignTarget] = useState<"employee" | "customer" | null>(null);
+  const [signContract, { isLoading: isSigning }] =
+    useSignRentalContractMutation();
+  const [updateMySignature, { isLoading: isSavingEmpSig }] =
+    useUpdateMySignatureMutation();
+  const [signTarget, setSignTarget] = useState<"employee" | "customer" | null>(
+    null,
+  );
   const [savedEmployeeSig, setSavedEmployeeSig] = useState<string | null>(null);
   const [savedCustomerSig, setSavedCustomerSig] = useState<string | null>(null);
   const [signError, setSignError] = useState<string | null>(null);
+  const [contractLang, setContractLang] = useState<ContractLang>(
+    isRtl ? "ar" : "en",
+  );
+
+  const isAr = contractLang === "ar";
+  const dir = isAr ? "rtl" : "ltr";
 
   const company = ctx?.data?.company ?? null;
   const currentUser = ctx?.data?.user ?? null;
 
-  const termsAr = useMemo(
-    () => splitClauses(company?.contractTermsAr, DEFAULT_CONTRACT_TERMS_AR),
-    [company?.contractTermsAr],
-  );
-  const termsEn = useMemo(
-    () => splitClauses(company?.contractTermsEn, DEFAULT_CONTRACT_TERMS_EN),
-    [company?.contractTermsEn],
+  const terms = useMemo(
+    () =>
+      isAr
+        ? splitClauses(company?.contractTermsAr, DEFAULT_CONTRACT_TERMS_AR)
+        : splitClauses(company?.contractTermsEn, DEFAULT_CONTRACT_TERMS_EN),
+    [isAr, company?.contractTermsAr, company?.contractTermsEn],
   );
 
   const canCurrentUserSignAsEmployee =
@@ -204,8 +288,10 @@ export function RentalContractPrintModal({
     (canCurrentUserSignAsEmployee ? currentUser?.signatureDataUrl : null) ||
     null;
 
-  const lesseeSignatureUrl = savedCustomerSig || contract?.customerSignatureDataUrl || null;
-  const canPromptEmployeeSign = !lessorSignatureUrl && canCurrentUserSignAsEmployee;
+  const lesseeSignatureUrl =
+    savedCustomerSig || contract?.customerSignatureDataUrl || null;
+  const canPromptEmployeeSign =
+    !lessorSignatureUrl && canCurrentUserSignAsEmployee;
 
   useEffect(() => {
     if (!autoPrint || !contract) {
@@ -232,15 +318,33 @@ export function RentalContractPrintModal({
   const currency = contract.currencyCode || company?.baseCurrency || "EGP";
   const accent = company?.brandColor || "#14532D";
   const contractTime = formatTime(contract.createdAt);
+  const companyDisplayName =
+    company?.legalName ||
+    company?.name ||
+    contract.companyName ||
+    (isAr ? "الشركة المؤجرة" : "Lessor");
 
   const dailyKmLabel =
     contract.vehicleDailyKmLimit && contract.vehicleDailyKmLimit > 0
       ? String(contract.vehicleDailyKmLimit)
-      : "Unlimited";
+      : isAr
+        ? "غير محدود"
+        : "Unlimited";
   const extraKmLabel =
     contract.vehicleExtraKmRate && contract.vehicleExtraKmRate > 0
       ? `${contract.vehicleExtraKmRate} ${currency}`
       : "—";
+
+  const hasSponsor = Boolean(
+    contract.sponsorName ||
+      contract.sponsorNationalId ||
+      contract.sponsorPhone,
+  );
+  const hasSecondDriver = Boolean(
+    contract.secondDriverName ||
+      contract.secondDriverLicenseNo ||
+      contract.secondDriverNationalId,
+  );
 
   async function handleSaveSignature(dataUrl: string) {
     if (!contract) return;
@@ -267,7 +371,8 @@ export function RentalContractPrintModal({
       onSigned?.(res.data);
     } catch (err) {
       setSignError(
-        getApiErrorMessage(err) || (isRtl ? "تعذر حفظ التوقيع." : "Failed to save signature."),
+        getApiErrorMessage(err) ||
+          (isRtl ? "تعذر حفظ التوقيع." : "Failed to save signature."),
       );
     }
   }
@@ -276,7 +381,7 @@ export function RentalContractPrintModal({
     const container = document.getElementById("revix-printable-contract");
     if (!container) return;
 
-    const contractLabel = isRtl ? "عقد إيجار" : "Rental Contract";
+    const contractLabel = isAr ? "عقد إيجار" : "Rental Contract";
     const safeNumber = (contract?.contractNumber || "Contract")
       .replace(/[\\/:*?"<>|]+/g, "-")
       .trim();
@@ -288,7 +393,7 @@ export function RentalContractPrintModal({
       .join(" - ");
 
     printHtmlDocument({
-      bodyHtml: `<div class="revix-print-root">${container.innerHTML}</div>`,
+      bodyHtml: `<div class="revix-print-root" dir="${dir}">${container.innerHTML}</div>`,
       title: pdfTitle,
       extraCss: `
         .revix-print-root {
@@ -297,6 +402,7 @@ export function RentalContractPrintModal({
           --brand-border: color-mix(in srgb, ${accent} 35%, white);
           padding: 0 !important;
           margin: 0 !important;
+          direction: ${dir};
         }
         .revix-print-page {
           box-sizing: border-box !important;
@@ -352,7 +458,7 @@ export function RentalContractPrintModal({
           ? "pointer-events-none fixed -left-[99999px] top-0 opacity-0"
           : "fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[2px]"
       }
-      dir="ltr"
+      dir={isRtl ? "rtl" : "ltr"}
     >
       <style>{`
         .revix-print-root {
@@ -369,7 +475,7 @@ export function RentalContractPrintModal({
       <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-revix-border bg-slate-100 shadow-2xl print:max-h-none print:rounded-none print:border-0 print:bg-white print:shadow-none">
         {/* Toolbar */}
         <div
-          className="no-print flex shrink-0 items-center justify-between border-b border-revix-border bg-white px-5 py-3"
+          className="no-print flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-revix-border bg-white px-5 py-3"
           dir={isRtl ? "rtl" : "ltr"}
         >
           <div className="flex items-center gap-2.5">
@@ -377,10 +483,43 @@ export function RentalContractPrintModal({
               {contract.contractNumber}
             </span>
             <h3 className="text-sm font-bold text-revix-dark">
-              {isRtl ? "معاينة وطباعة عقد الإيجار (٣ صفحات)" : "Rental Contract Preview & Print (3 Pages)"}
+              {isRtl
+                ? "معاينة وطباعة عقد الإيجار (٣ صفحات)"
+                : "Rental Contract Preview & Print (3 Pages)"}
             </h3>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Contract Language Switcher */}
+            <div
+              className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px]"
+              role="group"
+              aria-label={isRtl ? "لغة العقد" : "Contract language"}
+            >
+              <button
+                type="button"
+                onClick={() => setContractLang("ar")}
+                className={`cursor-pointer rounded-md px-2.5 py-1 font-bold transition-colors ${
+                  contractLang === "ar"
+                    ? "bg-white text-revix-primary shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                عربي
+              </button>
+              <button
+                type="button"
+                onClick={() => setContractLang("en")}
+                className={`cursor-pointer rounded-md px-2.5 py-1 font-bold transition-colors ${
+                  contractLang === "en"
+                    ? "bg-white text-revix-primary shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                English
+              </button>
+            </div>
+
             {canPromptEmployeeSign && (
               <button
                 type="button"
@@ -388,7 +527,9 @@ export function RentalContractPrintModal({
                 className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-50 px-3 text-xs font-bold text-rose-800 hover:bg-rose-100"
               >
                 <RevixIcon name="check" size={13} />
-                <span>{isRtl ? "توقيع الموظف (مطلوب)" : "Employee Sign (Required)"}</span>
+                <span>
+                  {isRtl ? "توقيع الموظف (مطلوب)" : "Employee Sign (Required)"}
+                </span>
               </button>
             )}
             <button
@@ -411,7 +552,11 @@ export function RentalContractPrintModal({
         </div>
 
         {/* Printable 3-Page Sheets */}
-        <div id="revix-printable-contract" className="revix-print-root min-h-0 flex-1 overflow-y-auto p-5 space-y-6">
+        <div
+          id="revix-printable-contract"
+          dir={dir}
+          className="revix-print-root min-h-0 flex-1 space-y-6 overflow-y-auto p-5"
+        >
           {signError && (
             <div className="no-print" dir={isRtl ? "rtl" : "ltr"}>
               <Alert variant="error" message={signError} />
@@ -419,37 +564,59 @@ export function RentalContractPrintModal({
           )}
 
           {/* ================= PAGE 1: CAR RENTAL CONTRACT ================= */}
-          <div className="revix-print-page mx-auto w-full max-w-[820px] rounded-xl border border-slate-300 bg-white p-5 shadow-sm space-y-2 text-slate-900">
-            <CompanyPrintHeader company={company} />
+          <div className="revix-print-page mx-auto w-full max-w-[820px] space-y-2.5 rounded-xl border border-slate-300 bg-white p-5 text-slate-900 shadow-sm">
+            <CompanyPrintHeader
+              company={company}
+              contract={contract}
+              lang={contractLang}
+            />
 
             {/* Top Strip: Title + 5 Date/Rate Boxes */}
-            <div className="grid grid-cols-12 gap-2 items-stretch">
-              <div className="brand-head brand-box col-span-4 flex flex-col items-center justify-center rounded-lg border-2 px-2 py-1.5 text-center">
-                <div className="text-xs font-extrabold text-slate-900">عقد تأجير سيارة</div>
-                <div className="text-[11px] font-bold text-slate-700">Car Rental Contract</div>
-                <div className="brand-text mt-0.5 font-mono text-[11px] font-bold">
+            <div className="grid grid-cols-12 items-stretch gap-2">
+              <div className="brand-head brand-box col-span-4 flex flex-col items-center justify-center rounded-lg border-2 px-2 py-2 text-center">
+                <div className="text-sm font-extrabold text-slate-900">
+                  {isAr ? "عقد تأجير سيارة" : "Car Rental Contract"}
+                </div>
+                <div className="brand-text mt-1 font-mono text-xs font-bold">
                   {contract.contractNumber}
                 </div>
               </div>
               <div className="col-span-8 grid grid-cols-5 gap-1.5">
                 {[
-                  { ar: "تاريخ الإنتهاء", en: "End Date", val: contract.endDate },
                   {
-                    ar: "إيجار اليوم",
-                    en: "Day Rent",
+                    label: isAr ? "تاريخ العقد" : "Contract Date",
+                    val: contract.startDate,
+                  },
+                  {
+                    label: isAr ? "وقت العقد" : "Time",
+                    val: contractTime,
+                  },
+                  {
+                    label: isAr ? "عدد الأيام" : "Days",
+                    val: contract.totalDays,
+                  },
+                  {
+                    label: isAr ? "إيجار اليوم" : "Daily Rate",
                     val: `${Number(contract.dailyRate || 0).toLocaleString()} ${currency}`,
                   },
-                  { ar: "عدد الأيام", en: "Days", val: contract.totalDays },
-                  { ar: "وقت العقد", en: "Contract Time", val: contractTime },
-                  { ar: "تاريخ العقد", en: "Contract Date", val: contract.startDate },
+                  {
+                    label: isAr ? "تاريخ الانتهاء" : "End Date",
+                    val: contract.endDate,
+                  },
                 ].map((box) => (
                   <div
-                    key={box.en}
+                    key={box.label}
                     className="brand-box flex flex-col justify-between rounded-lg border bg-white p-1.5 text-center"
                   >
-                    <div className="text-[9.5px] font-bold text-slate-700 leading-tight">{box.ar}</div>
-                    <div className="text-[9px] text-slate-500 leading-tight">{box.en}</div>
-                    <div className="mt-1 font-mono text-[10.5px] font-bold text-slate-900">{box.val}</div>
+                    <div className="text-[9.5px] leading-tight font-bold text-slate-700">
+                      {box.label}
+                    </div>
+                    <div
+                      className="mt-1 font-mono text-[10.5px] font-bold text-slate-900"
+                      dir="ltr"
+                    >
+                      {box.val}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -457,58 +624,215 @@ export function RentalContractPrintModal({
 
             {/* Main 2 Columns */}
             <div className="grid grid-cols-12 gap-3">
-              {/* Left Column: Renewals, Second Driver, Sponsor, Handing over */}
+              {/* Primary Column: Lessee Details, Car Details, Declaration */}
+              <div className="col-span-7 space-y-2">
+                <div className="brand-box overflow-hidden rounded-lg border">
+                  <div className="brand-head border-b px-3 py-1 text-[10.5px] font-bold text-slate-800">
+                    {isAr ? "بيانات المستأجر" : "Lessee Details"}
+                  </div>
+                  <div className="space-y-0.5 px-3 py-1.5">
+                    <ContractRow
+                      label={isAr ? "كود العميل" : "Customer ID"}
+                      value={contract.customerCode}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "اسم المستأجر" : "Lessee Name"}
+                      value={contract.customerName}
+                    />
+                    <ContractRow
+                      label={isAr ? "الجنسية" : "Nationality"}
+                      value={contract.customerNationality}
+                    />
+                    <ContractRow
+                      label={isAr ? "رقم الرخصة" : "License No."}
+                      value={contract.customerDriverLicenseNo}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "انتهاء الرخصة" : "License Expiry"}
+                      value={contract.customerLicenseExpiry}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "الرقم المدني / الهوية" : "ID / Passport No."}
+                      value={contract.customerNationalId}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "انتهاء الهوية" : "ID Expiry"}
+                      value={contract.customerNationalIdExpiry}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "عنوان السكن" : "Home Address"}
+                      value={contract.customerAddress}
+                    />
+                    <ContractRow
+                      label={isAr ? "رقم الهاتف" : "Phone"}
+                      value={contract.customerPhone}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "عنوان العمل" : "Work Address"}
+                      value={contract.customerWorkAddress}
+                    />
+                    <ContractRow
+                      label={isAr ? "هاتف بديل" : "Secondary Phone"}
+                      value={contract.customerSecondaryPhone}
+                      mono
+                    />
+                  </div>
+                </div>
+
+                <div className="brand-box overflow-hidden rounded-lg border">
+                  <div className="brand-head border-b px-3 py-1 text-[10.5px] font-bold text-slate-800">
+                    {isAr ? "بيانات السيارة" : "Vehicle Details"}
+                  </div>
+                  <div className="space-y-0.5 px-3 py-1.5">
+                    <ContractRow
+                      label={isAr ? "رقم الأصل" : "Asset ID"}
+                      value={contract.vehicleAssetCode}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "رقم اللوحة" : "Plate Number"}
+                      value={contract.vehiclePlate}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "الماركة" : "Make"}
+                      value={contract.vehicleMake}
+                    />
+                    <ContractRow
+                      label={isAr ? "الموديل" : "Model"}
+                      value={
+                        contract.vehicleModel
+                          ? `${contract.vehicleModel}${contract.vehicleModelYear ? ` ${contract.vehicleModelYear}` : ""}`
+                          : contract.vehicleName
+                      }
+                    />
+                    <ContractRow
+                      label={isAr ? "الفئة" : "Category"}
+                      value={contract.vehicleCategory}
+                    />
+                    <ContractRow
+                      label={isAr ? "اللون" : "Color"}
+                      value={contract.vehicleColor}
+                    />
+                    <ContractRow
+                      label={isAr ? "شركة التأمين" : "Insured With"}
+                      value={contract.vehicleInsuranceCompany}
+                    />
+                    <ContractRow
+                      label={isAr ? "نهاية التأمين" : "Insurance Expiry"}
+                      value={contract.vehicleInsuranceExpiry}
+                      mono
+                    />
+                    <ContractRow
+                      label={isAr ? "عداد السيارة عند التسليم" : "Odometer Out"}
+                      value={`${Number(contract.pickupOdometer || 0).toLocaleString()} ${isAr ? "كم" : "km"}`}
+                      mono
+                    />
+                  </div>
+                </div>
+
+                <div className="brand-head brand-box space-y-1.5 rounded-lg border p-2.5 text-[10px] leading-relaxed">
+                  {isAr ? (
+                    <div className="font-semibold text-slate-800">
+                      أقر أنا الموقع أدناه (المستأجر) بأنني استأجرت السيارة
+                      المبين بياناتها أعلاه وقمت بمعاينتها معاينة وافية نافية
+                      للجهالة وهي بحالة سليمة من السادة /{" "}
+                      <span className="font-bold">{companyDisplayName}</span>{" "}
+                      (المؤجر) وأتعهد بالمحافظة عليها وإعادتها إلى المؤجر
+                      بحالتها سليمة حال انتهاء الفترة الزمنية المتفق عليها
+                      بالعقد وألتزم بالشروط المتفق عليها.
+                    </div>
+                  ) : (
+                    <div className="font-medium text-slate-800">
+                      I, the undersigned (Lessee), acknowledge renting the
+                      vehicle described above from{" "}
+                      <span className="font-bold">{companyDisplayName}</span>{" "}
+                      (Lessor) in good inspected condition and undertake to keep
+                      it safe, return it upon expiry of the agreed rental
+                      period, and abide by all terms and conditions of this
+                      agreement.
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300/70 pt-1.5 text-[9.5px] font-semibold text-slate-800">
+                    <span>
+                      {isAr ? "الحد اليومي:" : "Daily KM:"}{" "}
+                      <span className="font-mono font-bold">
+                        {dailyKmLabel}
+                      </span>{" "}
+                      | {isAr ? "كم إضافي:" : "Extra KM:"}{" "}
+                      <span className="font-mono font-bold">
+                        {extraKmLabel}
+                      </span>
+                    </span>
+                    <span>
+                      {isAr ? "الإجمالي:" : "Total:"}{" "}
+                      <span className="font-mono font-bold">
+                        {Number(contract.totalAmount || 0).toLocaleString()}{" "}
+                        {currency}
+                      </span>{" "}
+                      | {isAr ? "التأمين:" : "Deposit:"}{" "}
+                      <span className="font-mono font-bold">
+                        {Number(contract.depositAmount || 0).toLocaleString()}{" "}
+                        {currency}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Secondary Column: Renewals, Second Driver, Sponsor, Return */}
               <div className="col-span-5 space-y-2.5">
-                <div className="brand-box rounded-lg border overflow-hidden">
-                  <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
-                    <span>Contract Renewals</span>
-                    <span>تجديد العقد</span>
+                <div className="brand-box overflow-hidden rounded-lg border">
+                  <div className="brand-head border-b px-2.5 py-1 text-[10.5px] font-bold text-slate-800">
+                    {isAr ? "تجديد العقد" : "Contract Renewals"}
                   </div>
-                  <div className="brand-box grid grid-cols-2 divide-x text-[10px] font-semibold text-slate-700 border-b">
-                    <div className="px-2 py-1 text-center">إلى تاريخ / To Date</div>
-                    <div className="px-2 py-1 text-center">من تاريخ / From Date</div>
+                  <div className="brand-box grid grid-cols-2 divide-x border-b text-[10px] font-semibold text-slate-700 rtl:divide-x-reverse">
+                    <div className="px-2 py-1 text-center">
+                      {isAr ? "من تاريخ" : "From Date"}
+                    </div>
+                    <div className="px-2 py-1 text-center">
+                      {isAr ? "إلى تاريخ" : "To Date"}
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 divide-x divide-slate-200 h-20">
+                  <div className="grid h-20 grid-cols-2 divide-x divide-slate-200 rtl:divide-x-reverse">
                     <div />
                     <div />
                   </div>
                 </div>
 
-                {(contract.secondDriverName ||
-                  contract.secondDriverLicenseNo ||
-                  contract.secondDriverNationalId) && (
-                  <div className="brand-box rounded-lg border overflow-hidden">
-                    <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
-                      <span>Second Driver Details</span>
-                      <span>بيانات السائق الثاني</span>
+                {hasSecondDriver && (
+                  <div className="brand-box overflow-hidden rounded-lg border">
+                    <div className="brand-head border-b px-2.5 py-1 text-[10.5px] font-bold text-slate-800">
+                      {isAr ? "بيانات السائق الثاني" : "Second Driver Details"}
                     </div>
-                    <div className="px-2.5 py-1.5 space-y-1">
-                      <BilingualRow
-                        labelEn="Driver Name"
-                        labelAr="اسم السائق"
+                    <div className="space-y-1 px-2.5 py-1.5">
+                      <ContractRow
+                        label={isAr ? "اسم السائق" : "Driver Name"}
                         value={contract.secondDriverName}
                       />
-                      <BilingualRow
-                        labelEn="License No."
-                        labelAr="رقم الرخصة"
+                      <ContractRow
+                        label={isAr ? "رقم الرخصة" : "License No."}
                         value={contract.secondDriverLicenseNo}
                         mono
                       />
-                      <BilingualRow
-                        labelEn="License Expiry"
-                        labelAr="انتهاء الرخصة"
+                      <ContractRow
+                        label={isAr ? "انتهاء الرخصة" : "License Expiry"}
                         value={contract.secondDriverLicenseExpiry}
                         mono
                       />
-                      <BilingualRow
-                        labelEn="Civil ID No."
-                        labelAr="الرقم المدني / البطاقة"
+                      <ContractRow
+                        label={isAr ? "رقم الهوية" : "ID No."}
                         value={contract.secondDriverNationalId}
                         mono
                       />
-                      <BilingualRow
-                        labelEn="ID Expiry"
-                        labelAr="انتهاء البطاقة"
+                      <ContractRow
+                        label={isAr ? "انتهاء الهوية" : "ID Expiry"}
                         value={contract.secondDriverNationalIdExpiry}
                         mono
                       />
@@ -516,29 +840,23 @@ export function RentalContractPrintModal({
                   </div>
                 )}
 
-                {(contract.sponsorName ||
-                  contract.sponsorNationalId ||
-                  contract.sponsorPhone) && (
-                  <div className="brand-box rounded-lg border overflow-hidden">
-                    <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
-                      <span>Sponsor Details</span>
-                      <span>بيانات الكفيل</span>
+                {hasSponsor && (
+                  <div className="brand-box overflow-hidden rounded-lg border">
+                    <div className="brand-head border-b px-2.5 py-1 text-[10.5px] font-bold text-slate-800">
+                      {isAr ? "بيانات الكفيل" : "Sponsor Details"}
                     </div>
-                    <div className="px-2.5 py-1.5 space-y-1">
-                      <BilingualRow
-                        labelEn="Civil ID"
-                        labelAr="الرقم المدني"
+                    <div className="space-y-1 px-2.5 py-1.5">
+                      <ContractRow
+                        label={isAr ? "رقم الهوية" : "ID No."}
                         value={contract.sponsorNationalId}
                         mono
                       />
-                      <BilingualRow
-                        labelEn="Name"
-                        labelAr="الاسم"
+                      <ContractRow
+                        label={isAr ? "الاسم" : "Name"}
                         value={contract.sponsorName}
                       />
-                      <BilingualRow
-                        labelEn="Phone"
-                        labelAr="تلفون"
+                      <ContractRow
+                        label={isAr ? "الهاتف" : "Phone"}
                         value={contract.sponsorPhone}
                         mono
                       />
@@ -546,135 +864,61 @@ export function RentalContractPrintModal({
                   </div>
                 )}
 
-                <div className="brand-box rounded-lg border overflow-hidden">
-                  <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
-                    <span>Handing over the car lessor</span>
-                    <span>إعادة السيارة للمؤجر</span>
+                <div className="brand-box overflow-hidden rounded-lg border">
+                  <div className="brand-head border-b px-2.5 py-1 text-[10.5px] font-bold text-slate-800">
+                    {isAr ? "إعادة السيارة للمؤجر" : "Vehicle Return"}
                   </div>
-                  <div className="px-2.5 py-1.5 space-y-1 text-[10px]">
-                    <BilingualRow
-                      labelEn="Odometer"
-                      labelAr="العداد"
+                  <div className="space-y-1 px-2.5 py-1.5 text-[10px]">
+                    <ContractRow
+                      label={isAr ? "العداد" : "Odometer In"}
                       value={
                         contract.returnOdometer != null
-                          ? `${Number(contract.returnOdometer).toLocaleString()} km`
+                          ? `${Number(contract.returnOdometer).toLocaleString()} ${isAr ? "كم" : "km"}`
                           : ""
                       }
                       mono
                     />
-                    <BilingualRow
-                      labelEn="Date / Time"
-                      labelAr="التاريخ / الوقت"
+                    <ContractRow
+                      label={isAr ? "التاريخ / الوقت" : "Date / Time"}
                       value={
                         contract.returnedAt
-                          ? new Date(contract.returnedAt).toLocaleString("en-GB", {
-                              day: "2-digit",
-                              month: "2-digit",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })
+                          ? new Date(contract.returnedAt).toLocaleString(
+                              "en-GB",
+                              {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              },
+                            )
                           : ""
                       }
                       mono
                     />
-                    <BilingualRow
-                      labelEn="Employee"
-                      labelAr="الموظف"
+                    <ContractRow
+                      label={isAr ? "الموظف المستلم" : "Received By"}
                       value={
                         contract.status === "completed"
-                          ? contract.receivedByUserName || contract.createdByUserName || ""
+                          ? contract.receivedByUserName ||
+                            contract.createdByUserName ||
+                            ""
                           : ""
                       }
                     />
-                    <div className="pt-1 flex items-center justify-between text-[10px] font-bold text-slate-700">
-                      <span>Lessee&apos;s Signature</span>
+                    <div className="flex items-center justify-between pt-1.5 text-[10px] font-bold text-slate-700">
+                      <span>
+                        {isAr ? "توقيع المستأجر" : "Lessee's Signature"}
+                      </span>
                       {contract.status === "completed" && lesseeSignatureUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={lesseeSignatureUrl}
-                          alt="Lessee Return Signature"
+                          alt={isAr ? "توقيع المستأجر" : "Lessee Return Signature"}
                           className="max-h-7 max-w-[110px] object-contain"
                         />
                       ) : null}
-                      <span>توقيع المستأجر</span>
                     </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Column: Lessee Details, Car Details, Declaration */}
-              <div className="col-span-7 space-y-1.5">
-                <div className="brand-box rounded-lg border overflow-hidden">
-                  <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
-                    <span>Lessee Details</span>
-                    <span>بيانات المستأجر</span>
-                  </div>
-                  <div className="px-3 py-1.5 space-y-0.5">
-                    <BilingualRow labelEn="Customer ID" labelAr="كود العميل" value={contract.customerCode} mono />
-                    <BilingualRow labelEn="Lessee Name" labelAr="اسم المستأجر" value={contract.customerName} />
-                    <BilingualRow labelEn="Nationality" labelAr="الجنسية" value={contract.customerNationality} />
-                    <BilingualRow labelEn="License No." labelAr="رقم الرخصة" value={contract.customerDriverLicenseNo} mono />
-                    <BilingualRow labelEn="Expire Date" labelAr="تاريخ الإنتهاء" value={contract.customerLicenseExpiry} mono />
-                    <BilingualRow labelEn="Civil ID No." labelAr="الرقم المدني" value={contract.customerNationalId} mono />
-                    <BilingualRow labelEn="Expire Date" labelAr="تاريخ الإنتهاء" value={contract.customerNationalIdExpiry} mono />
-                    <BilingualRow labelEn="Home Adrs" labelAr="عنوان السكن" value={contract.customerAddress} />
-                    <BilingualRow labelEn="Phone #" labelAr="تلفون السكن" value={contract.customerPhone} mono />
-                    <BilingualRow labelEn="Work Adrs" labelAr="عنوان العمل" value={contract.customerWorkAddress} />
-                    <BilingualRow labelEn="Phone #" labelAr="تلفون العمل" value={contract.customerSecondaryPhone} mono />
-                  </div>
-                </div>
-
-                <div className="brand-box rounded-lg border overflow-hidden">
-                  <div className="brand-head flex items-center justify-between px-2.5 py-1 text-[10.5px] font-bold text-slate-800 border-b">
-                    <span>Car Details</span>
-                    <span>بيانات السيارة</span>
-                  </div>
-                  <div className="px-3 py-1.5 space-y-0.5">
-                    <BilingualRow labelEn="Asset ID" labelAr="رقم الأصل" value={contract.vehicleAssetCode} mono />
-                    <BilingualRow labelEn="Plate Number" labelAr="رقم اللوحة" value={contract.vehiclePlate} mono />
-                    <BilingualRow labelEn="Car Brand" labelAr="الماركة" value={contract.vehicleMake} />
-                    <BilingualRow
-                      labelEn="Car Model"
-                      labelAr="الموديل"
-                      value={
-                        contract.vehicleModel
-                          ? `${contract.vehicleModel}${contract.vehicleModelYear ? ` ${contract.vehicleModelYear}` : ""}`
-                          : contract.vehicleName
-                      }
-                    />
-                    <BilingualRow labelEn="Car Type" labelAr="الشكل" value={contract.vehicleCategory} />
-                    <BilingualRow labelEn="Car Color" labelAr="اللون" value={contract.vehicleColor} />
-                    <BilingualRow labelEn="Insured with" labelAr="مؤمنة لدى" value={contract.vehicleInsuranceCompany} />
-                    <BilingualRow labelEn="Insurance Expire" labelAr="نهاية التأمين" value={contract.vehicleInsuranceExpiry} mono />
-                    <BilingualRow
-                      labelEn="Car Milage"
-                      labelAr="عداد السيارة"
-                      value={`${Number(contract.pickupOdometer || 0).toLocaleString()} km`}
-                      mono
-                    />
-                  </div>
-                </div>
-
-                <div className="brand-head brand-box rounded-lg border p-2.5 space-y-1 text-[9.5px] leading-relaxed">
-                  <div className="text-end font-semibold text-slate-800" dir="rtl">
-                    أقر أنا الموقع أدناه / (المستأجر) بأنني استأجرت السيارة المبين بياناتها أعلاه وقمت بمعاينتها معاينة وافية نافية للجهالة وهي بحالة سليمة من السادة /{" "}
-                    <span className="font-bold">{company?.legalName || company?.name || "الشركة المؤجرة"}</span>{" "}
-                    (المؤجر) وأتعهد بالمحافظة عليها وإعادتها إلى المؤجر بحالتها سليمة حال انتهاء الفترة الزمنية المتفق عليها بالعقد وألتزم بالشروط المتفق عليها.
-                  </div>
-                  <div className="text-start text-slate-700">
-                    I, the undersigned (The lessee), acknowledge renting the vehicle described above from{" "}
-                    <span className="font-bold">{company?.name || "Lessor"}</span> in good condition and pledge to return it upon expiry of the agreed period and abide by all terms.
-                  </div>
-                  <div className="flex items-center justify-between border-t border-amber-700/20 pt-1 text-[9.5px] font-semibold text-slate-700">
-                    <span>
-                      Daily KM: <span className="font-mono font-bold">{dailyKmLabel}</span> | Extra KM:{" "}
-                      <span className="font-mono font-bold">{extraKmLabel}</span>
-                    </span>
-                    <span dir="rtl">
-                      الإجمالي: <span className="font-mono font-bold">{Number(contract.totalAmount || 0).toLocaleString()} {currency}</span> | الديبوزت:{" "}
-                      <span className="font-mono font-bold">{Number(contract.depositAmount || 0).toLocaleString()} {currency}</span>
-                    </span>
                   </div>
                 </div>
               </div>
@@ -683,204 +927,337 @@ export function RentalContractPrintModal({
             {/* Bottom Signatures */}
             <div
               className={`grid gap-3 pt-1 ${
-                contract.sponsorName || contract.sponsorNationalId || contract.sponsorPhone
-                  ? "grid-cols-3"
-                  : "grid-cols-2"
+                hasSponsor ? "grid-cols-3" : "grid-cols-2"
               }`}
             >
               <SignatureBox
-                labelEn="Lessor's Signature"
-                labelAr="توقيع المؤجر"
+                label={isAr ? "توقيع المؤجر" : "Lessor's Signature"}
+                lang={contractLang}
                 signatureDataUrl={lessorSignatureUrl}
                 subLabel={contract.createdByUserName}
-                onClick={canPromptEmployeeSign ? () => setSignTarget("employee") : undefined}
+                onClick={
+                  canPromptEmployeeSign
+                    ? () => setSignTarget("employee")
+                    : undefined
+                }
               />
-              {(contract.sponsorName || contract.sponsorNationalId || contract.sponsorPhone) && (
+              {hasSponsor && (
                 <SignatureBox
-                  labelEn="Sponsor's Signature"
-                  labelAr="توقيع الكفيل"
+                  label={isAr ? "توقيع الكفيل" : "Sponsor's Signature"}
+                  lang={contractLang}
                   subLabel={contract.sponsorName}
                 />
               )}
               <SignatureBox
-                labelEn="Lessee's Signature"
-                labelAr="توقيع المستأجر"
+                label={isAr ? "توقيع المستأجر" : "Lessee's Signature"}
+                lang={contractLang}
                 signatureDataUrl={lesseeSignatureUrl}
                 subLabel={contract.customerName}
               />
             </div>
 
-            <CompanyPrintFooter company={company} />
+            <CompanyPrintFooter
+              company={company}
+              contract={contract}
+              lang={contractLang}
+            />
           </div>
 
           {/* ================= PAGE 2: TERMS & CONDITIONS ================= */}
-          <div className="revix-print-page mx-auto w-full max-w-[820px] rounded-xl border border-slate-300 bg-white p-5 shadow-sm space-y-2 text-slate-900">
-            <CompanyPrintHeader company={company} />
+          <div className="revix-print-page mx-auto w-full max-w-[820px] space-y-2.5 rounded-xl border border-slate-300 bg-white p-5 text-slate-900 shadow-sm">
+            <CompanyPrintHeader
+              company={company}
+              contract={contract}
+              lang={contractLang}
+            />
 
-            <div className="grid grid-cols-12 gap-2 items-center">
+            <div className="grid grid-cols-12 items-center gap-3">
               <div className="col-span-5 grid grid-cols-3 gap-1.5">
                 {[
-                  { ar: "رقم العقد", en: "Contract No.", val: contract.contractNumber },
-                  { ar: "تاريخ الإنتهاء", en: "End Date", val: contract.endDate },
-                  { ar: "تاريخ العقد", en: "Contract Date", val: contract.startDate },
+                  {
+                    label: isAr ? "رقم العقد" : "Contract No.",
+                    val: contract.contractNumber,
+                  },
+                  {
+                    label: isAr ? "تاريخ العقد" : "Start Date",
+                    val: contract.startDate,
+                  },
+                  {
+                    label: isAr ? "تاريخ الانتهاء" : "End Date",
+                    val: contract.endDate,
+                  },
                 ].map((box) => (
                   <div
-                    key={box.en}
-                    className="brand-box rounded-lg border p-1 text-center"
+                    key={box.label}
+                    className="brand-box rounded-lg border p-1.5 text-center"
                   >
-                    <div className="text-[8.5px] font-bold text-slate-700">{box.ar}</div>
-                    <div className="text-[8px] text-slate-500">{box.en}</div>
-                    <div className="mt-0.5 font-mono text-[9.5px] font-bold text-slate-900">{box.val}</div>
+                    <div className="text-[8.5px] font-bold text-slate-700">
+                      {box.label}
+                    </div>
+                    <div
+                      className="mt-0.5 font-mono text-[9.5px] font-bold text-slate-900"
+                      dir="ltr"
+                    >
+                      {box.val}
+                    </div>
                   </div>
                 ))}
               </div>
-              <div className="col-span-7 text-end text-[9.5px] leading-snug font-semibold text-slate-800" dir="rtl">
-                <div>أقر أنا الموقع أدناه / (المستأجر)</div>
-                <div>
-                  بأنني استأجرت السيارة التي تحمل اللوحة رقم:{" "}
-                  <span className="font-mono font-bold underline" dir="ltr">
-                    {contract.vehiclePlate || "—"}
-                  </span>{" "}
-                  وبعد إطلاعي على مضمون ما جاء بشروط العقد تم التوقيع عليه وللمؤجر اتخاذ كافة الإجراءات القانونية ضدي في حال مخالفتي لأي من الشروط المتفق عليها والمذكورة أدناه:
-                </div>
+              <div className="col-span-7 text-[10px] leading-snug font-semibold text-slate-800">
+                {isAr ? (
+                  <>
+                    <div>أقر أنا الموقع أدناه (المستأجر)</div>
+                    <div>
+                      بأنني استأجرت السيارة التي تحمل اللوحة رقم:{" "}
+                      <span className="font-mono font-bold underline" dir="ltr">
+                        {contract.vehiclePlate || "—"}
+                      </span>{" "}
+                      وبعد اطلاعي على مضمون شروط العقد تم التوقيع عليه، وللمؤجر
+                      اتخاذ كافة الإجراءات القانونية في حال مخالفتي لأي من
+                      الشروط المذكورة أدناه:
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>I, the undersigned (Lessee), acknowledge</div>
+                    <div>
+                      that I have rented the vehicle bearing plate number:{" "}
+                      <span className="font-mono font-bold underline" dir="ltr">
+                        {contract.vehiclePlate || "—"}
+                      </span>{" "}
+                      and after reviewing and accepting the contract terms
+                      below, I have signed this agreement. The Lessor reserves
+                      the right to take all legal actions in case of any breach.
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Bilingual Terms Grid */}
-            <div className="brand-box grid grid-cols-2 gap-2.5 rounded-lg border p-2.5">
-              <div className="brand-box space-y-1 border-r pr-2 text-[8.1px] leading-[1.3] text-slate-800">
-                {termsEn.map((clause, idx) => (
-                  <div key={idx} className="revix-clause-item flex gap-1">
-                    <span className="brand-text font-mono font-bold shrink-0">{idx + 1}.</span>
-                    <span>{clause}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="space-y-1 pl-0.5 text-[8.4px] leading-[1.34] text-slate-800 text-right" dir="rtl">
-                {termsAr.map((clause, idx) => (
-                  <div key={idx} className="revix-clause-item flex gap-1">
-                    <span className="brand-text font-mono font-bold shrink-0">{idx + 1} -</span>
-                    <span>{clause}</span>
-                  </div>
-                ))}
-              </div>
+            {/* Single-Language Full-Width Terms */}
+            <div className="brand-box space-y-1.5 rounded-lg border p-3.5 text-[9.5px] leading-[1.5] text-slate-800">
+              {terms.map((clause, idx) => (
+                <div key={idx} className="revix-clause-item flex gap-1.5">
+                  <span className="brand-text shrink-0 font-mono font-bold">
+                    {isAr ? `${idx + 1} -` : `${idx + 1}.`}
+                  </span>
+                  <span>{clause}</span>
+                </div>
+              ))}
             </div>
 
             <div
-              className={`revix-sig-row grid gap-3 pt-0.5 ${
-                contract.sponsorName || contract.sponsorNationalId || contract.sponsorPhone
-                  ? "grid-cols-3"
-                  : "grid-cols-2"
+              className={`revix-sig-row grid gap-3 pt-1 ${
+                hasSponsor ? "grid-cols-3" : "grid-cols-2"
               }`}
             >
               <SignatureBox
-                labelEn="Lessor's Signature"
-                labelAr="توقيع المؤجر"
+                label={isAr ? "توقيع المؤجر" : "Lessor's Signature"}
+                lang={contractLang}
                 signatureDataUrl={lessorSignatureUrl}
                 subLabel={contract.createdByUserName}
-                onClick={canPromptEmployeeSign ? () => setSignTarget("employee") : undefined}
+                onClick={
+                  canPromptEmployeeSign
+                    ? () => setSignTarget("employee")
+                    : undefined
+                }
               />
-              {(contract.sponsorName || contract.sponsorNationalId || contract.sponsorPhone) && (
+              {hasSponsor && (
                 <SignatureBox
-                  labelEn="Sponsor's Signature"
-                  labelAr="توقيع الكفيل"
+                  label={isAr ? "توقيع الكفيل" : "Sponsor's Signature"}
+                  lang={contractLang}
                   subLabel={contract.sponsorName}
                 />
               )}
               <SignatureBox
-                labelEn="Lessee's Signature"
-                labelAr="توقيع المستأجر"
+                label={isAr ? "توقيع المستأجر" : "Lessee's Signature"}
+                lang={contractLang}
                 signatureDataUrl={lesseeSignatureUrl}
                 subLabel={contract.customerName}
               />
             </div>
 
-            <CompanyPrintFooter company={company} />
+            <CompanyPrintFooter
+              company={company}
+              contract={contract}
+              lang={contractLang}
+            />
           </div>
 
           {/* ================= PAGE 3: VEHICLE HANDOVER & INSPECTION ================= */}
-          <div className="revix-print-page mx-auto w-full max-w-[820px] rounded-xl border border-slate-300 bg-white p-6 shadow-sm space-y-3 text-slate-900">
-            <CompanyPrintHeader company={company} />
+          <div className="revix-print-page mx-auto w-full max-w-[820px] space-y-3 rounded-xl border border-slate-300 bg-white p-6 text-slate-900 shadow-sm">
+            <CompanyPrintHeader
+              company={company}
+              contract={contract}
+              lang={contractLang}
+            />
 
             <div className="text-center text-base font-extrabold text-slate-800">
-              نموذج إستلام وتسليم السيارة
+              {isAr
+                ? "نموذج استلام وتسليم السيارة"
+                : "Vehicle Handover & Inspection Form"}
             </div>
 
             <div className="flex items-center justify-between gap-4">
               <div className="brand-box rounded-lg border px-3 py-1.5 font-mono text-xs font-bold">
-                No.: {contract.contractNumber}
+                {isAr ? "رقم العقد:" : "No.:"} {contract.contractNumber}
               </div>
               <div className="brand-box rounded-lg border px-3 py-1.5 font-mono text-xs font-bold">
-                Date / التاريخ : {contract.startDate}
+                {isAr ? "التاريخ:" : "Date:"} {contract.startDate}
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="brand-box rounded-lg border overflow-hidden">
-                <div className="brand-head px-3 py-1 text-center text-xs font-bold text-slate-800 border-b">
-                  بيانات السيارة
+              <div className="brand-box overflow-hidden rounded-lg border">
+                <div className="brand-head border-b px-3 py-1 text-center text-xs font-bold text-slate-800">
+                  {isAr ? "بيانات السيارة" : "Vehicle Details"}
                 </div>
-                <div className="px-3 py-1.5 space-y-0.5">
-                  <BilingualRow labelEn="Car Make" labelAr="نوع المركبة" value={contract.vehicleMake} />
-                  <BilingualRow labelEn="Model YR." labelAr="موديل المركبة" value={contract.vehicleModelYear ?? contract.vehicleModel} />
-                  <BilingualRow labelEn="Plate No." labelAr="رقم اللوحة" value={contract.vehiclePlate} mono />
-                  <BilingualRow labelEn="Colour" labelAr="لون المركبة" value={contract.vehicleColor} />
+                <div className="space-y-0.5 px-3 py-1.5">
+                  <ContractRow
+                    label={isAr ? "نوع المركبة" : "Car Make"}
+                    value={contract.vehicleMake}
+                  />
+                  <ContractRow
+                    label={isAr ? "موديل المركبة" : "Model Year"}
+                    value={
+                      contract.vehicleModelYear ?? contract.vehicleModel
+                    }
+                  />
+                  <ContractRow
+                    label={isAr ? "رقم اللوحة" : "Plate No."}
+                    value={contract.vehiclePlate}
+                    mono
+                  />
+                  <ContractRow
+                    label={isAr ? "لون المركبة" : "Color"}
+                    value={contract.vehicleColor}
+                  />
                 </div>
               </div>
 
-              <div className="brand-box rounded-lg border overflow-hidden">
-                <div className="brand-head px-3 py-1 text-center text-xs font-bold text-slate-800 border-b">
-                  بيانات العميل
+              <div className="brand-box overflow-hidden rounded-lg border">
+                <div className="brand-head border-b px-3 py-1 text-center text-xs font-bold text-slate-800">
+                  {isAr ? "بيانات العميل" : "Customer Details"}
                 </div>
-                <div className="px-3 py-1.5 space-y-0.5">
-                  <BilingualRow labelEn="Name" labelAr="الاسم" value={contract.customerName} />
-                  <BilingualRow labelEn="R. A. No." labelAr="رقم العقد" value={contract.contractNumber} mono />
-                  <BilingualRow labelEn="Date / Out" labelAr="تاريخ الخروج" value={contract.startDate} mono />
-                  <BilingualRow labelEn="Time / Out" labelAr="وقت الخروج" value={contractTime} mono />
+                <div className="space-y-0.5 px-3 py-1.5">
+                  <ContractRow
+                    label={isAr ? "الاسم" : "Name"}
+                    value={contract.customerName}
+                  />
+                  <ContractRow
+                    label={isAr ? "رقم العقد" : "Contract No."}
+                    value={contract.contractNumber}
+                    mono
+                  />
+                  <ContractRow
+                    label={isAr ? "تاريخ الخروج" : "Date Out"}
+                    value={contract.startDate}
+                    mono
+                  />
+                  <ContractRow
+                    label={isAr ? "وقت الخروج" : "Time Out"}
+                    value={contractTime}
+                    mono
+                  />
                 </div>
               </div>
             </div>
 
             {/* Check List & Car Diagram */}
-            <div className="brand-box rounded-lg border overflow-hidden">
+            <div className="brand-box overflow-hidden rounded-lg border">
               <div
-                className="flex items-center justify-center gap-6 px-3 py-1.5 text-xs font-bold text-white"
+                className="px-3 py-1.5 text-center text-xs font-bold text-white"
                 style={{ backgroundColor: accent }}
               >
-                <span>Check List</span>
-                <span>قائمة التحقق</span>
+                {isAr ? "قائمة التحقق ومخطط الفحص" : "Inspection Check List"}
               </div>
-              <div className="grid grid-cols-12 gap-3 p-3 items-center">
+              <div className="grid grid-cols-12 items-center gap-3 p-3">
                 <div className="col-span-4 space-y-3 text-xs">
                   {/* Fuel Gauge SVG */}
                   <div className="flex flex-col items-center">
-                    <svg viewBox="0 0 120 75" className="w-28 h-16">
-                      <path d="M 20 55 A 40 40 0 0 1 100 55" fill="none" stroke={accent} strokeWidth="3" />
-                      <line x1="20" y1="55" x2="27" y2="55" stroke={accent} strokeWidth="2" />
-                      <line x1="60" y1="15" x2="60" y2="23" stroke={accent} strokeWidth="2" />
-                      <line x1="100" y1="55" x2="93" y2="55" stroke={accent} strokeWidth="2" />
-                      <text x="12" y="70" fontSize="11" fontWeight="bold" fill="#1e293b">E</text>
-                      <text x="97" y="70" fontSize="11" fontWeight="bold" fill="#1e293b">F</text>
-                      <rect x="52" y="42" width="16" height="22" rx="2" fill="none" stroke={accent} strokeWidth="2" />
+                    <svg viewBox="0 0 120 75" className="h-16 w-28">
+                      <path
+                        d="M 20 55 A 40 40 0 0 1 100 55"
+                        fill="none"
+                        stroke={accent}
+                        strokeWidth="3"
+                      />
+                      <line
+                        x1="20"
+                        y1="55"
+                        x2="27"
+                        y2="55"
+                        stroke={accent}
+                        strokeWidth="2"
+                      />
+                      <line
+                        x1="60"
+                        y1="15"
+                        x2="60"
+                        y2="23"
+                        stroke={accent}
+                        strokeWidth="2"
+                      />
+                      <line
+                        x1="100"
+                        y1="55"
+                        x2="93"
+                        y2="55"
+                        stroke={accent}
+                        strokeWidth="2"
+                      />
+                      <text
+                        x="12"
+                        y="70"
+                        fontSize="11"
+                        fontWeight="bold"
+                        fill="#1e293b"
+                      >
+                        E
+                      </text>
+                      <text
+                        x="97"
+                        y="70"
+                        fontSize="11"
+                        fontWeight="bold"
+                        fill="#1e293b"
+                      >
+                        F
+                      </text>
+                      <rect
+                        x="52"
+                        y="42"
+                        width="16"
+                        height="22"
+                        rx="2"
+                        fill="none"
+                        stroke={accent}
+                        strokeWidth="2"
+                      />
                     </svg>
-                    <div className="text-[11px] font-bold text-slate-700">دفتر السيارة / Fuel</div>
+                    <div className="text-[11px] font-bold text-slate-700">
+                      {isAr ? "مؤشر الوقود" : "Fuel Level"}
+                    </div>
                   </div>
                   <div className="space-y-1.5 border-t border-slate-200 pt-2 text-[10.5px]">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-600">K.M Out</span>
-                      <span className="font-mono font-bold text-slate-900">
-                        {Number(contract.pickupOdometer || 0).toLocaleString()} كم
+                      <span className="font-semibold text-slate-700">
+                        {isAr ? "عداد التسليم" : "KM Out"}
                       </span>
-                      <span className="font-semibold text-slate-700">وقت التسليم</span>
+                      <span className="font-mono font-bold text-slate-900">
+                        {Number(contract.pickupOdometer || 0).toLocaleString()}{" "}
+                        {isAr ? "كم" : "km"}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-600">K.M In.</span>
+                      <span className="font-semibold text-slate-700">
+                        {isAr ? "عداد الاستلام" : "KM In"}
+                      </span>
                       <span className="font-mono font-bold text-slate-900">
                         {contract.returnOdometer != null
-                          ? `${Number(contract.returnOdometer).toLocaleString()} كم`
+                          ? `${Number(contract.returnOdometer).toLocaleString()} ${isAr ? "كم" : "km"}`
                           : "—"}
                       </span>
-                      <span className="font-semibold text-slate-700">وقت الاستلام</span>
                     </div>
                   </div>
                 </div>
@@ -890,7 +1267,11 @@ export function RentalContractPrintModal({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/images/car-inspection-blueprint.jpg"
-                    alt="Vehicle Inspection Diagram"
+                    alt={
+                      isAr
+                        ? "مخطط فحص السيارة"
+                        : "Vehicle Inspection Diagram"
+                    }
                     className="h-44 w-full max-w-[420px] object-contain"
                   />
                 </div>
@@ -898,60 +1279,129 @@ export function RentalContractPrintModal({
             </div>
 
             {/* Vehicle Data Notes */}
-            <div className="brand-box rounded-lg border overflow-hidden">
+            <div className="brand-box overflow-hidden rounded-lg border">
               <div
-                className="flex items-center justify-center gap-6 px-3 py-1.5 text-xs font-bold text-white"
+                className="px-3 py-1.5 text-center text-xs font-bold text-white"
                 style={{ backgroundColor: accent }}
               >
-                <span>Vehicle Data</span>
-                <span>بيانات السيارة</span>
+                {isAr ? "إقرار وتعليمات الاستخدام" : "Usage Terms & Notes"}
               </div>
-              <div className="p-3 space-y-1 text-[10px] leading-relaxed text-slate-800 text-right" dir="rtl">
-                <div>1 - يتحمل الطرف الثاني (المستأجر) تكلفة الصيانة الناشئة عن سوء الاستخدام والإهمال المتعمد وتكلفة قطع الغيار، وأي تخلف عن موعد الصيانة المقررة.</div>
-                <div>2 - عدد الكيلومترات المسموح بها يومياً ({dailyKmLabel}) كم.</div>
-                <div>3 - مبلغ التأمين المسترد (الديبوزت): {Number(contract.depositAmount || 0).toLocaleString()} {currency}.</div>
-                <div>4 - يلتزم المستأجر بسداد مبلغ ({extraKmLabel}) عن كل كيلومتر زيادة عن المسموح به من استهلاكه اليومي.</div>
+              <div className="space-y-1 p-3 text-[10px] leading-relaxed text-slate-800">
+                {isAr ? (
+                  <>
+                    <div>
+                      1 - يتحمل الطرف الثاني (المستأجر) تكلفة الصيانة الناشئة
+                      عن سوء الاستخدام والإهمال المتعمد وتكلفة قطع الغيار، وأي
+                      تخلف عن موعد الصيانة المقررة.
+                    </div>
+                    <div>
+                      2 - عدد الكيلومترات المسموح بها يومياً ({dailyKmLabel}) كم.
+                    </div>
+                    <div>
+                      3 - مبلغ التأمين المسترد (الديبوزت):{" "}
+                      {Number(contract.depositAmount || 0).toLocaleString()}{" "}
+                      {currency}.
+                    </div>
+                    <div>
+                      4 - يلتزم المستأجر بسداد مبلغ ({extraKmLabel}) عن كل
+                      كيلومتر زيادة عن المسموح به من استهلاكه اليومي.
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      1. The Lessee bears the cost of maintenance, spare parts,
+                      and damages resulting from misuse, negligence, or missed
+                      scheduled service dates.
+                    </div>
+                    <div>
+                      2. Allowed daily mileage limit: ({dailyKmLabel}) km.
+                    </div>
+                    <div>
+                      3. Refundable security deposit:{" "}
+                      {Number(contract.depositAmount || 0).toLocaleString()}{" "}
+                      {currency}.
+                    </div>
+                    <div>
+                      4. Extra mileage charge: ({extraKmLabel}) per km exceeding
+                      the allowed daily limit.
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Notes + Signatures */}
             <div className="space-y-2 pt-1">
-              <div className="rounded-lg border border-slate-300 px-3 py-2 text-[10.5px]" dir="rtl">
-                <span className="font-bold text-slate-700">الملاحظات : </span>
-                <span className="text-slate-900">{contract.notes || "—"}</span>
+              <div className="rounded-lg border border-slate-300 px-3 py-2 text-[10.5px]">
+                <span className="font-bold text-slate-700">
+                  {isAr ? "الملاحظات: " : "Notes: "}
+                </span>
+                <span className="text-slate-900">
+                  {contract.notes || "—"}
+                </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <SignatureBox
-                  labelEn="Employee (Delivery)"
-                  labelAr="توقيع الموظف المسئول"
+                  label={
+                    isAr
+                      ? "توقيع الموظف (التسليم)"
+                      : "Employee Signature (Delivery)"
+                  }
+                  lang={contractLang}
                   signatureDataUrl={lessorSignatureUrl}
                   subLabel={contract.createdByUserName}
-                  onClick={canPromptEmployeeSign ? () => setSignTarget("employee") : undefined}
+                  onClick={
+                    canPromptEmployeeSign
+                      ? () => setSignTarget("employee")
+                      : undefined
+                  }
                 />
                 <SignatureBox
-                  labelEn="Customer (Delivery)"
-                  labelAr="توقيع العميل عند الاستلام"
+                  label={
+                    isAr
+                      ? "توقيع العميل (الاستلام)"
+                      : "Customer Signature (Delivery)"
+                  }
+                  lang={contractLang}
                   signatureDataUrl={lesseeSignatureUrl}
                   subLabel={contract.customerName}
                 />
                 <SignatureBox
-                  labelEn="Employee (Return)"
-                  labelAr="توقيع الموظف عند التسليم"
+                  label={
+                    isAr
+                      ? "توقيع الموظف (الإرجاع)"
+                      : "Employee Signature (Return)"
+                  }
+                  lang={contractLang}
                   signatureDataUrl={
                     contract.status === "completed"
                       ? contract.receivedByUserSignatureDataUrl
                       : null
                   }
                   subLabel={
-                    contract.status === "completed" ? contract.receivedByUserName : null
+                    contract.status === "completed"
+                      ? contract.receivedByUserName
+                      : null
                   }
                 />
-                <SignatureBox labelEn="Customer (Return)" labelAr="توقيع العميل عند التسليم" />
+                <SignatureBox
+                  label={
+                    isAr
+                      ? "توقيع العميل (الإرجاع)"
+                      : "Customer Signature (Return)"
+                  }
+                  lang={contractLang}
+                />
               </div>
             </div>
 
-            <CompanyPrintFooter company={company} />
+            <CompanyPrintFooter
+              company={company}
+              contract={contract}
+              lang={contractLang}
+            />
           </div>
         </div>
       </div>

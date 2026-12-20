@@ -160,6 +160,10 @@ export interface RentalContractRecord {
   customerWorkAddress?: string | null;
   branchName?: string;
   currencyCode?: string;
+  companyName?: string | null;
+  companyLogoUrl?: string | null;
+  parentCompanyName?: string | null;
+  parentCompanyLogoUrl?: string | null;
 }
 
 export interface ContractExtensionRecord {
