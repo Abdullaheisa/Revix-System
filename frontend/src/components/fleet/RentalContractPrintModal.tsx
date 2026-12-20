@@ -94,22 +94,26 @@ function CompanyPrintHeader({
         )}
       </div>
 
-      {/* Company Name & Contact Info */}
+      {/* Company Name (only when no logo) & Contact Info */}
       <div
         className={`min-w-0 flex-1 leading-tight ${
           parentLogo ? "text-center" : "text-end"
         }`}
       >
-        <div className="text-base font-extrabold text-slate-900">
-          {localName}
-        </div>
-        {company?.name && company.name !== localName && (
-          <div className="text-xs font-bold text-slate-700">{company.name}</div>
+        {!localLogo && (
+          <>
+            <div className="text-base font-extrabold text-slate-900">
+              {localName}
+            </div>
+            {company?.name && company.name !== localName && (
+              <div className="text-xs font-bold text-slate-700">{company.name}</div>
+            )}
+          </>
         )}
         <div
-          className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-600 ${
+          className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-600 ${
             parentLogo ? "justify-center" : "justify-end"
-          }`}
+          } ${!localLogo ? "mt-1" : ""}`}
           dir="ltr"
         >
           {company?.phone && <span>Tel: {company.phone}</span>}
@@ -119,16 +123,13 @@ function CompanyPrintHeader({
 
       {/* Parent Company Logo (only shown for local partner companies) */}
       {parentLogo && (
-        <div className="flex shrink-0 flex-col items-center gap-0.5">
+        <div className="flex shrink-0 items-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={parentLogo}
             alt={parentName}
             className="h-12 w-auto max-w-[130px] object-contain"
           />
-          <span className="text-[8.5px] font-semibold text-slate-500">
-            {parentName}
-          </span>
         </div>
       )}
     </div>
