@@ -227,6 +227,7 @@ export interface CompanyRecord {
   partnerSlug?: string | null;
   contractTermsAr?: string | null;
   contractTermsEn?: string | null;
+  contractLanguage?: "ar" | "en";
   billingStatus?: CompanyBillingStatus;
   trialEndsAt?: Date | null;
   paidUntil?: Date | null;
@@ -297,6 +298,7 @@ export interface UpdateCompanyInput {
   operatingMode: CompanyOperatingMode;
   contractTermsAr?: string | null;
   contractTermsEn?: string | null;
+  contractLanguage?: "ar" | "en";
 }
 
 export interface BranchRecord {

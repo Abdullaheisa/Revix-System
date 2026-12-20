@@ -56,6 +56,7 @@ export interface DbCompanyRow {
   partner_slug?: string | null;
   contract_terms_ar?: string | null;
   contract_terms_en?: string | null;
+  contract_language?: "ar" | "en" | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -709,6 +710,7 @@ export function mapCompanyRow(row: DbCompanyRow): CompanyRecord {
     partnerSlug: row.partner_slug ?? null,
     contractTermsAr: row.contract_terms_ar ?? null,
     contractTermsEn: row.contract_terms_en ?? null,
+    contractLanguage: row.contract_language === "en" ? "en" : "ar",
     billingStatus: (row as DbCompanyRow & { billing_status?: CompanyRecord["billingStatus"] }).billing_status ?? "trial",
     trialEndsAt: (row as DbCompanyRow & { trial_ends_at?: Date | null }).trial_ends_at
       ? new Date((row as DbCompanyRow & { trial_ends_at?: Date | null }).trial_ends_at!)

@@ -302,6 +302,7 @@ export function RentalContractsPanel({ isRtl }: RentalContractsPanelProps) {
       <RentalContractPrintModal
         contract={printingContract}
         isRtl={isRtl}
+        autoPrint={false}
         onClose={() => setPrintingContract(null)}
         onSigned={(updated) => setPrintingContract(updated)}
       />

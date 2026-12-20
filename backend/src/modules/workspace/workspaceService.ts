@@ -329,6 +329,7 @@ export class WorkspaceService {
     operatingMode: CompanyOperatingMode;
     contractTermsAr?: string | null;
     contractTermsEn?: string | null;
+    contractLanguage?: "ar" | "en";
   }): Promise<CompanyRecord> {
     const { company } = await this.resolveCompanyAndAuthorize(input.userId, {
       resource: "company",
@@ -362,6 +363,7 @@ export class WorkspaceService {
       operatingMode: input.operatingMode,
       contractTermsAr: input.contractTermsAr ?? null,
       contractTermsEn: input.contractTermsEn ?? null,
+      contractLanguage: input.contractLanguage,
     });
 
     if (!updated) {

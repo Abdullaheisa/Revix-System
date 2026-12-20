@@ -51,6 +51,9 @@ export function CompanySettingsPanel({
   const [operatingMode, setOperatingMode] = useState<
     "independent" | "network_main"
   >(company.operatingMode === "network_main" ? "network_main" : "independent");
+  const [contractLanguage, setContractLanguage] = useState<"ar" | "en">(
+    company.contractLanguage === "en" ? "en" : "ar",
+  );
 
   const [savedNotice, setSavedNotice] = useState<string | undefined>();
   const [errorNotice, setErrorNotice] = useState<string | undefined>();
@@ -79,6 +82,7 @@ export function CompanySettingsPanel({
         operatingMode,
         contractTermsAr: company.contractTermsAr ?? null,
         contractTermsEn: company.contractTermsEn ?? null,
+        contractLanguage,
       }).unwrap();
 
       setSavedNotice(
@@ -184,6 +188,23 @@ export function CompanySettingsPanel({
                   {brandColor}
                 </span>
               </div>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-[14px] font-medium text-revix-dark">
+                {isRtl ? "لغة الشركة / العقود الافتراضية" : "Company & contract default language"}
+              </label>
+              <RevixSelect
+                isRtl={isRtl}
+                value={contractLanguage}
+                onChange={(e) =>
+                  setContractLanguage(e.target.value === "en" ? "en" : "ar")
+                }
+                buttonClassName="h-[44px] sm:h-[46px] rounded-control text-sm"
+                options={[
+                  { value: "ar", label: isRtl ? "العربية (Arabic)" : "Arabic (العربية)" },
+                  { value: "en", label: isRtl ? "الإنجليزية (English)" : "English" },
+                ]}
+              />
             </div>
           </div>
         </SectionCard>

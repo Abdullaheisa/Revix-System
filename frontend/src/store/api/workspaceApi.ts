@@ -27,6 +27,7 @@ export interface CompanyDto {
   parentCompanyId: string | null;
   contractTermsAr?: string | null;
   contractTermsEn?: string | null;
+  contractLanguage?: "ar" | "en";
   createdAt: string;
   updatedAt: string;
 }
@@ -91,6 +92,7 @@ export interface UpsertCompanyRequestDto {
   operatingMode: "independent" | "network_main";
   contractTermsAr?: string | null;
   contractTermsEn?: string | null;
+  contractLanguage?: "ar" | "en";
 }
 
 export interface CompanyResponseDto {

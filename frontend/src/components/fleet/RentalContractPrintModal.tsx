@@ -248,7 +248,7 @@ export function RentalContractPrintModal({
   isRtl,
   onClose,
   onSigned,
-  autoPrint = true,
+  autoPrint = false,
 }: RentalContractPrintModalProps) {
   const autoPrintedIdRef = useRef<string | null>(null);
   const { data: ctx } = useGetWorkspaceContextQuery();
@@ -262,15 +262,15 @@ export function RentalContractPrintModal({
   const [savedEmployeeSig, setSavedEmployeeSig] = useState<string | null>(null);
   const [savedCustomerSig, setSavedCustomerSig] = useState<string | null>(null);
   const [signError, setSignError] = useState<string | null>(null);
-  const [contractLang, setContractLang] = useState<ContractLang>(
-    isRtl ? "ar" : "en",
-  );
-
-  const isAr = contractLang === "ar";
-  const dir = isAr ? "rtl" : "ltr";
+  const [selectedLang, setSelectedLang] = useState<ContractLang | null>(null);
 
   const company = ctx?.data?.company ?? null;
   const currentUser = ctx?.data?.user ?? null;
+
+  const contractLang: ContractLang =
+    selectedLang ?? company?.contractLanguage ?? (isRtl ? "ar" : "en");
+  const isAr = contractLang === "ar";
+  const dir = isAr ? "rtl" : "ltr";
 
   const terms = useMemo(
     () =>
@@ -498,7 +498,7 @@ export function RentalContractPrintModal({
             >
               <button
                 type="button"
-                onClick={() => setContractLang("ar")}
+                onClick={() => setSelectedLang("ar")}
                 className={`cursor-pointer rounded-md px-2.5 py-1 font-bold transition-colors ${
                   contractLang === "ar"
                     ? "bg-white text-revix-primary shadow-2xs"
@@ -509,7 +509,7 @@ export function RentalContractPrintModal({
               </button>
               <button
                 type="button"
-                onClick={() => setContractLang("en")}
+                onClick={() => setSelectedLang("en")}
                 className={`cursor-pointer rounded-md px-2.5 py-1 font-bold transition-colors ${
                   contractLang === "en"
                     ? "bg-white text-revix-primary shadow-2xs"

@@ -406,6 +406,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
         operating_mode = $16,
         contract_terms_ar = $17,
         contract_terms_en = $18,
+        contract_language = COALESCE($19, contract_language),
         updated_at = NOW()
       WHERE id = $1
       RETURNING *`,
@@ -428,6 +429,7 @@ export class PostgresAuthDataStore implements AuthDataStore {
         input.operatingMode,
         input.contractTermsAr?.trim() || null,
         input.contractTermsEn?.trim() || null,
+        input.contractLanguage ?? null,
       ],
     );
     const row = res.rows[0];

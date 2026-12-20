@@ -54,6 +54,7 @@ const companyPayloadSchema = z.object({
     .default("independent"),
   contractTermsAr: z.string().max(25000).nullable().optional(),
   contractTermsEn: z.string().max(25000).nullable().optional(),
+  contractLanguage: z.enum(["ar", "en"]).optional(),
 });
 
 const branchPayloadSchema = z.object({
