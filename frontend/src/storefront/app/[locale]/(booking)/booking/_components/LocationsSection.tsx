@@ -3,6 +3,8 @@
 import { useState, useMemo } from "react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
+import { useSearchStationsQuery } from "@storefront/lib/redux/services/bookingApi";
+import { useStorefrontBrand } from "@storefront/lib/brand/StorefrontBrandContext";
 import { useScrollReveal } from "./useScrollReveal";
 
 interface LocationCardItem {
@@ -22,6 +24,8 @@ export function LocationsSection({ className = "" }: LocationsSectionProps) {
   const locale = useLocale();
   const isAr = locale.startsWith("ar");
   const t = useTranslations("Presence.markets");
+  const siteConfig = useStorefrontBrand();
+  const { data: liveStations } = useSearchStationsQuery("", { skip: !siteConfig });
 
   const { sectionRef, isVisible, isEntering } = useScrollReveal({
     threshold: 0.18,
@@ -29,8 +33,8 @@ export function LocationsSection({ className = "" }: LocationsSectionProps) {
   });
   const [activeCode, setActiveCode] = useState<string | null>(null);
 
-  // Exact 8 operational countries with iconic landmark photos
-  const countries: LocationCardItem[] = useMemo(
+  // All supported operational countries with iconic landmark photos
+  const allCountries: LocationCardItem[] = useMemo(
     () => [
       {
         code: "eg",
@@ -100,6 +104,50 @@ export function LocationsSection({ className = "" }: LocationsSectionProps) {
     [t]
   );
 
+  // Filter strictly to countries where this company actually has active locations
+  const countries: LocationCardItem[] = useMemo(() => {
+    if (!siteConfig || !Array.isArray(liveStations)) return allCountries;
+    const citiesByCountry = new Map<string, { en: Set<string>; ar: Set<string> }>();
+    for (const s of liveStations) {
+      const code = String((s as { country?: string }).country || "").trim().toLowerCase();
+      if (!code) continue;
+      if (!citiesByCountry.has(code)) {
+        citiesByCountry.set(code, { en: new Set(), ar: new Set() });
+      }
+      const bucket = citiesByCountry.get(code)!;
+      const cityEn = String((s as { city?: string; name?: string }).city || s.name || "").replace(/\s*\([A-Z]{3}\)\s*/gi, "").trim();
+      const cityAr = String((s as { nameAr?: string }).nameAr || cityEn).replace(/\s*\([A-Z]{3}\)\s*/gi, "").trim();
+      if (cityEn) bucket.en.add(cityEn);
+      if (cityAr) bucket.ar.add(cityAr);
+    }
+
+    const matched = allCountries
+      .filter((c) => citiesByCountry.has(c.code))
+      .map((c) => {
+        const real = citiesByCountry.get(c.code)!;
+        const hubsEn = Array.from(real.en).slice(0, 3).join(" · ") || c.hubsEn;
+        const hubsAr = Array.from(real.ar).slice(0, 3).join(" · ") || c.hubsAr;
+        return { ...c, hubsEn, hubsAr };
+      });
+
+    return matched;
+  }, [siteConfig, liveStations, allCountries]);
+
+  if (siteConfig && Array.isArray(liveStations) && countries.length === 0) {
+    return null;
+  }
+
+  const useMasonry = countries.length >= 6;
+  const gridContainerClass = useMasonry
+    ? "mt-8 grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-12 auto-rows-[210px] sm:auto-rows-[230px] lg:auto-rows-[150px] xl:auto-rows-[160px] gap-3.5 sm:gap-4"
+    : countries.length === 1
+      ? "mt-8 grid grid-cols-1 max-w-xl mx-auto auto-rows-[240px] sm:auto-rows-[280px] gap-4"
+      : countries.length === 2
+        ? "mt-8 grid grid-cols-1 sm:grid-cols-2 max-w-4xl mx-auto auto-rows-[230px] sm:auto-rows-[260px] gap-4"
+        : countries.length === 3
+          ? "mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 auto-rows-[230px] sm:auto-rows-[250px] gap-4"
+          : "mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 auto-rows-[220px] sm:auto-rows-[240px] gap-4";
+
   return (
     <section
       id="locations-section"
@@ -124,15 +172,19 @@ export function LocationsSection({ className = "" }: LocationsSectionProps) {
 
           <p className="mt-2.5 text-sm sm:text-base md:text-lg text-slate-600 font-medium leading-relaxed">
             {isAr
-              ? "استلم سيارتك مباشرة من المطارات والمدن الرئيسية عبر شبكتنا في 8 دول."
-              : "Pick up seamlessly across major airports and city centers in our 8 operational destinations."}
+              ? countries.length === 1
+                ? "استلم سيارتك مباشرة من المطارات والمدن الرئيسية عبر فروعنا."
+                : `استلم سيارتك مباشرة من المطارات والمدن الرئيسية عبر شبكتنا في ${countries.length} دول.`
+              : countries.length === 1
+                ? "Pick up seamlessly across our major airports and city centers."
+                : `Pick up seamlessly across major airports and city centers in our ${countries.length} operational destinations.`}
           </p>
         </div>
 
-        {/* Staggered Architectural Masonry */}
+        {/* Dynamic Grid / Masonry matching real active countries */}
         <div
           onMouseLeave={() => setActiveCode(null)}
-          className="mt-8 grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-12 auto-rows-[210px] sm:auto-rows-[230px] lg:auto-rows-[150px] xl:auto-rows-[160px] gap-3.5 sm:gap-4"
+          className={gridContainerClass}
         >
           {countries.map((country, idx) => {
             const isHovered = activeCode === country.code;
@@ -158,7 +210,7 @@ export function LocationsSection({ className = "" }: LocationsSectionProps) {
                     : "none",
                 }}
                 className={`group relative overflow-hidden rounded-2xl bg-slate-900 cursor-pointer outline-none transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  country.gridClass
+                  useMasonry ? country.gridClass : ""
                 } ${!isVisible ? "opacity-0 translate-y-10 scale-95" : ""} ${
                   isHovered
                     ? "z-20 -translate-y-1.5 scale-[1.025] ring-2 ring-emerald-400/80 shadow-[0_24px_48px_-12px_rgba(15,23,42,0.4)]"
