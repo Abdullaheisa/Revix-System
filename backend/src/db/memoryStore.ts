@@ -3924,4 +3924,193 @@ export class InMemoryAuthDataStore implements AuthDataStore {
       ? this.platformPayments.filter((p) => p.companyId === companyId)
       : [...this.platformPayments];
   }
+
+  private companyWebsitesByCompanyId = new Map<string, import("./contracts/storefront.ts").CompanyWebsiteRecord>();
+  private storefrontCustomersById = new Map<string, import("./contracts/storefront.ts").StorefrontCustomerRecord>();
+  private storefrontSessionsByHash = new Map<string, import("./contracts/storefront.ts").StorefrontCustomerSessionRecord>();
+  private storefrontExtrasById = new Map<string, import("./contracts/storefront.ts").StorefrontExtraRecord>();
+
+  async getCompanyWebsite(companyId: string) {
+    return this.companyWebsitesByCompanyId.get(companyId) ?? null;
+  }
+
+  async upsertCompanyWebsite(companyId: string, input: import("./contracts/storefront.ts").UpsertCompanyWebsiteInput) {
+    const existing = this.companyWebsitesByCompanyId.get(companyId);
+    const now = new Date();
+    const record: import("./contracts/storefront.ts").CompanyWebsiteRecord = {
+      id: existing?.id ?? crypto.randomUUID(),
+      companyId,
+      siteSlug: input.siteSlug.trim().toLowerCase(),
+      customDomain: input.customDomain?.trim().toLowerCase() || null,
+      isEnabled: input.isEnabled,
+      heroTitleAr: input.heroTitleAr?.trim() || null,
+      heroTitleEn: input.heroTitleEn?.trim() || null,
+      heroSubtitleAr: input.heroSubtitleAr?.trim() || null,
+      heroSubtitleEn: input.heroSubtitleEn?.trim() || null,
+      heroBackgroundUrl: input.heroBackgroundUrl?.trim() || null,
+      whatsappPhone: input.whatsappPhone?.trim() || null,
+      supportEmail: input.supportEmail?.trim().toLowerCase() || null,
+      bookingNotificationEmail:
+        input.bookingNotificationEmail === undefined
+          ? existing?.bookingNotificationEmail ?? null
+          : input.bookingNotificationEmail?.trim().toLowerCase() || null,
+      whatsappNotificationsEnabled: input.whatsappNotificationsEnabled ?? existing?.whatsappNotificationsEnabled ?? true,
+      profitMarginType: input.profitMarginType ?? existing?.profitMarginType ?? "none",
+      profitMarginValue:
+        input.profitMarginValue !== undefined ? Math.max(0, Number(input.profitMarginValue)) : existing?.profitMarginValue ?? 0,
+      applyProfitToOwnFleet: input.applyProfitToOwnFleet ?? existing?.applyProfitToOwnFleet ?? true,
+      applyProfitToLocalPartners: input.applyProfitToLocalPartners ?? existing?.applyProfitToLocalPartners ?? true,
+      socialInstagram: input.socialInstagram?.trim() || null,
+      socialFacebook: input.socialFacebook?.trim() || null,
+      socialX: input.socialX?.trim() || null,
+      defaultLocale: input.defaultLocale,
+      includeLocalPartners: input.includeLocalPartners,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    this.companyWebsitesByCompanyId.set(companyId, record);
+    return record;
+  }
+
+  async findEnabledWebsiteBySlug(slug: string) {
+    const n = slug.trim().toLowerCase();
+    for (const w of this.companyWebsitesByCompanyId.values()) {
+      if (w.isEnabled && w.siteSlug.toLowerCase() === n) return w;
+    }
+    return null;
+  }
+
+  async findEnabledWebsiteByDomain(domain: string) {
+    const n = domain.trim().toLowerCase();
+    for (const w of this.companyWebsitesByCompanyId.values()) {
+      if (w.isEnabled && w.customDomain?.toLowerCase() === n) return w;
+    }
+    return null;
+  }
+
+  async findStorefrontCustomerByEmail(websiteId: string, email: string) {
+    const n = email.trim().toLowerCase();
+    for (const c of this.storefrontCustomersById.values()) {
+      if (c.websiteId === websiteId && c.email.toLowerCase() === n) return c;
+    }
+    return null;
+  }
+
+  async findStorefrontCustomerById(websiteId: string, customerId: string) {
+    const c = this.storefrontCustomersById.get(customerId);
+    return c && c.websiteId === websiteId ? c : null;
+  }
+
+  async createStorefrontCustomer(input: {
+    websiteId: string;
+    fullName: string;
+    email: string;
+    phone?: string | null;
+    passwordHash: string;
+  }) {
+    const now = new Date();
+    const record: import("./contracts/storefront.ts").StorefrontCustomerRecord = {
+      id: crypto.randomUUID(),
+      websiteId: input.websiteId,
+      fullName: input.fullName.trim(),
+      email: input.email.trim().toLowerCase(),
+      phone: input.phone?.trim() || null,
+      passwordHash: input.passwordHash,
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.storefrontCustomersById.set(record.id, record);
+    return record;
+  }
+
+  async createStorefrontCustomerSession(input: {
+    customerId: string;
+    websiteId: string;
+    tokenHash: string;
+    expiresAt: Date;
+  }) {
+    const record: import("./contracts/storefront.ts").StorefrontCustomerSessionRecord = {
+      id: crypto.randomUUID(),
+      customerId: input.customerId,
+      websiteId: input.websiteId,
+      tokenHash: input.tokenHash,
+      expiresAt: input.expiresAt,
+      revokedAt: null,
+      createdAt: new Date(),
+    };
+    this.storefrontSessionsByHash.set(input.tokenHash, record);
+    return record;
+  }
+
+  async findActiveStorefrontCustomerSessionByTokenHash(tokenHash: string, now: Date) {
+    const s = this.storefrontSessionsByHash.get(tokenHash);
+    return s && !s.revokedAt && s.expiresAt > now ? s : null;
+  }
+
+  async revokeStorefrontCustomerSessionByTokenHash(tokenHash: string, revokedAt: Date) {
+    const s = this.storefrontSessionsByHash.get(tokenHash);
+    if (s) s.revokedAt = revokedAt;
+  }
+
+  async listStorefrontExtras(websiteId: string, options?: { activeOnly?: boolean }) {
+    const list: import("./contracts/storefront.ts").StorefrontExtraRecord[] = [];
+    for (const extra of this.storefrontExtrasById.values()) {
+      if (extra.websiteId !== websiteId) continue;
+      if (options?.activeOnly && !extra.isActive) continue;
+      list.push(extra);
+    }
+    return list.sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
+  async createStorefrontExtra(input: import("./contracts/storefront.ts").CreateStorefrontExtraInput) {
+    const now = new Date();
+    const record: import("./contracts/storefront.ts").StorefrontExtraRecord = {
+      id: crypto.randomUUID(),
+      websiteId: input.websiteId,
+      companyId: input.companyId,
+      nameAr: input.nameAr.trim(),
+      nameEn: input.nameEn.trim(),
+      descriptionAr: input.descriptionAr?.trim() || null,
+      descriptionEn: input.descriptionEn?.trim() || null,
+      pricingType: input.pricingType,
+      price: Math.max(0, Number(input.price)),
+      maxQuantity: Math.min(20, Math.max(1, Number(input.maxQuantity ?? 1))),
+      isActive: input.isActive ?? true,
+      sortOrder: Number(input.sortOrder ?? 0),
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.storefrontExtrasById.set(record.id, record);
+    return record;
+  }
+
+  async updateStorefrontExtra(
+    websiteId: string,
+    extraId: string,
+    input: import("./contracts/storefront.ts").UpdateStorefrontExtraInput,
+  ) {
+    const existing = this.storefrontExtrasById.get(extraId);
+    if (!existing || existing.websiteId !== websiteId) return null;
+    const updated: import("./contracts/storefront.ts").StorefrontExtraRecord = {
+      ...existing,
+      nameAr: input.nameAr !== undefined ? input.nameAr.trim() : existing.nameAr,
+      nameEn: input.nameEn !== undefined ? input.nameEn.trim() : existing.nameEn,
+      descriptionAr: input.descriptionAr !== undefined ? input.descriptionAr?.trim() || null : existing.descriptionAr,
+      descriptionEn: input.descriptionEn !== undefined ? input.descriptionEn?.trim() || null : existing.descriptionEn,
+      pricingType: input.pricingType ?? existing.pricingType,
+      price: input.price !== undefined ? Math.max(0, Number(input.price)) : existing.price,
+      maxQuantity: input.maxQuantity !== undefined ? Math.min(20, Math.max(1, Number(input.maxQuantity))) : existing.maxQuantity,
+      isActive: input.isActive ?? existing.isActive,
+      sortOrder: input.sortOrder ?? existing.sortOrder,
+      updatedAt: new Date(),
+    };
+    this.storefrontExtrasById.set(extraId, updated);
+    return updated;
+  }
+
+  async deleteStorefrontExtra(websiteId: string, extraId: string) {
+    const existing = this.storefrontExtrasById.get(extraId);
+    return existing && existing.websiteId === websiteId ? this.storefrontExtrasById.delete(extraId) : false;
+  }
 }

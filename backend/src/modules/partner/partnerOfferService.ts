@@ -21,9 +21,14 @@ export class PartnerApiError extends Error {
 export interface PartnerBranchRef {
   branchId: string;
   ownerCompanyId: string;
+  companyName: string;
   country: string;
   currency: string;
   branchCode: string;
+}
+
+export interface PartnerScopeOptions {
+  includeNetwork?: boolean;
 }
 
 export interface PartnerLocationDto {
@@ -349,12 +354,14 @@ export class PartnerOfferService {
     this.emailAdapter = emailAdapter;
   }
 
-  async getLocations(parentCompany: CompanyRecord): Promise<PartnerLocationDto[]> {
+  async getLocations(parentCompany: CompanyRecord, options?: PartnerScopeOptions): Promise<PartnerLocationDto[]> {
+    const includeNetwork = options?.includeNetwork ?? parentCompany.operatingMode === "network_main";
     const grouped = new Map<string, PartnerLocationDto>();
 
     const addBranch = (
       b: { id: string; code: string; name: string; city: string; countryCode: string; currencyCode?: string },
       ownerCompanyId: string,
+      ownerCompanyName: string,
       fallbackCountry: string,
       fallbackCurrency: string,
     ) => {
@@ -362,13 +369,7 @@ export class PartnerOfferService {
       const currency = (b.currencyCode || fallbackCurrency || "SAR").trim().toUpperCase();
       const canonical = resolveCanonicalCity(b.city || b.name, b.code);
       const groupKey = `${country}|${canonical.key}`;
-      const ref: PartnerBranchRef = {
-        branchId: b.id,
-        ownerCompanyId,
-        country,
-        currency,
-        branchCode: b.code,
-      };
+      const ref: PartnerBranchRef = { branchId: b.id, ownerCompanyId, companyName: ownerCompanyName, country, currency, branchCode: b.code };
       const existing = grouped.get(groupKey);
       if (existing) {
         existing._branchRefs.push(ref);
@@ -384,7 +385,7 @@ export class PartnerOfferService {
         currency: (parentCompany.baseCurrency || currency).trim().toUpperCase(),
         type: "city",
         category: "City",
-        companyName: parentCompany.name,
+        companyName: ownerCompanyName,
         _branchRefs: [ref],
       });
     };
@@ -392,33 +393,25 @@ export class PartnerOfferService {
     const ownBranches = await this.store.listBranchesByCompanyId(parentCompany.id);
     for (const b of ownBranches) {
       if (!b.isActive) continue;
-      addBranch(
-        b,
-        parentCompany.id,
-        parentCompany.countryCode,
-        parentCompany.baseCurrency,
-      );
+      addBranch(b, parentCompany.id, parentCompany.name, parentCompany.countryCode, parentCompany.baseCurrency);
     }
 
-    const links = await this.store.listNetworkLinksForMain(parentCompany.id);
-    for (const link of links) {
-      if (link.status !== "active") continue;
-      const localCompany = await this.store.findCompanyById(link.localCompanyId);
-      if (!localCompany) continue;
-      const [localBranches, permitted] = await Promise.all([
-        this.store.listBranchesByCompanyId(localCompany.id),
-        this.store.listNetworkPermittedBranches(link.id),
-      ]);
-      const permittedIds = new Set(permitted.map((p) => p.branchId));
-      for (const b of localBranches) {
-        if (!b.isActive) continue;
-        if (permittedIds.size > 0 && !permittedIds.has(b.id)) continue;
-        addBranch(
-          b,
-          localCompany.id,
-          localCompany.countryCode,
-          localCompany.baseCurrency,
-        );
+    if (includeNetwork) {
+      const links = await this.store.listNetworkLinksForMain(parentCompany.id);
+      for (const link of links) {
+        if (link.status !== "active") continue;
+        const localCompany = await this.store.findCompanyById(link.localCompanyId);
+        if (!localCompany) continue;
+        const [localBranches, permitted] = await Promise.all([
+          this.store.listBranchesByCompanyId(localCompany.id),
+          this.store.listNetworkPermittedBranches(link.id),
+        ]);
+        const permittedIds = new Set(permitted.map((p) => p.branchId));
+        for (const b of localBranches) {
+          if (!b.isActive) continue;
+          if (permittedIds.size > 0 && !permittedIds.has(b.id)) continue;
+          addBranch(b, localCompany.id, localCompany.name, localCompany.countryCode, localCompany.baseCurrency);
+        }
       }
     }
 
@@ -431,10 +424,12 @@ export class PartnerOfferService {
     codeOnError = "INVALID_LOCATION",
   ): PartnerLocationDto {
     const q = identifier.trim().toLowerCase();
+    const parenCode = q.match(/\(([a-z]{3})\)/i)?.[1]?.toLowerCase() ?? "";
     const match = locations.find(
       (l) =>
         l.id.toLowerCase() === q ||
         l.code.toLowerCase() === q ||
+        (parenCode !== "" && l.code.toLowerCase() === parenCode) ||
         l.city.toLowerCase() === q ||
         l.name.toLowerCase() === q ||
         l.nameAr.toLowerCase() === q ||
@@ -448,15 +443,29 @@ export class PartnerOfferService {
     return match;
   }
 
-  async buildOffers(parentCompany: CompanyRecord): Promise<{
+  async buildOffers(parentCompany: CompanyRecord, options?: PartnerScopeOptions): Promise<{
     locations: PartnerLocationDto[];
     offers: PartnerOfferInternal[];
   }> {
-    const [locations, allVehicles, photos] = await Promise.all([
-      this.getLocations(parentCompany),
-      this.store.listFleetVehicles(parentCompany.id, { includeNetwork: true }),
+    const includeNetwork = options?.includeNetwork ?? parentCompany.operatingMode === "network_main";
+    const [locations, allVehicles, photos, website] = await Promise.all([
+      this.getLocations(parentCompany, { includeNetwork }),
+      this.store.listFleetVehicles(parentCompany.id, { includeNetwork }),
       this.store.listVehiclePhotos(parentCompany.id),
+      this.store.getCompanyWebsite(parentCompany.id),
     ]);
+
+    // Strict completeness gate (applies to BOTH Partner API and Storefront website):
+    // A company's vehicles must NOT appear unless profit margin and at least 1 active extra are configured.
+    const hasProfitMargin = Boolean(
+      website && website.profitMarginType !== "none" && Number(website.profitMarginValue) > 0,
+    );
+    const activeExtras = website
+      ? await this.store.listStorefrontExtras(website.id, { activeOnly: true })
+      : [];
+    if (!hasProfitMargin || activeExtras.length === 0) {
+      return { locations, offers: [] };
+    }
 
     const branchRefById = new Map<string, PartnerBranchRef>();
     for (const loc of locations) {
@@ -536,7 +545,7 @@ export class PartnerOfferService {
         displayName,
         category,
         imageUrl,
-        companyName: parentCompany.name,
+        companyName: ref.companyName || v.companyName || parentCompany.name,
         specifications: {
           seats,
           doors: 4,
@@ -578,8 +587,9 @@ export class PartnerOfferService {
   async getCatalog(
     parentCompany: CompanyRecord,
     query: { limit?: number; cursor?: string; category?: string; transmission?: string },
+    options?: PartnerScopeOptions,
   ) {
-    const { offers } = await this.buildOffers(parentCompany);
+    const { offers } = await this.buildOffers(parentCompany, options);
     let filtered = offers;
     if (query.category) {
       const c = query.category.trim().toUpperCase();
@@ -674,13 +684,14 @@ export class PartnerOfferService {
       category?: string;
       transmission?: string;
     },
+    options?: PartnerScopeOptions,
   ) {
     const durationDays = parseDateRangeDays(params.pickup_date, params.return_date);
     if (!Number.isInteger(params.driver_age) || params.driver_age < 18 || params.driver_age > 120) {
       throw new PartnerApiError(400, "VALIDATION_ERROR", "driver_age must be an integer between 18 and 120.");
     }
 
-    const { locations, offers } = await this.buildOffers(parentCompany);
+    const { locations, offers } = await this.buildOffers(parentCompany, options);
     const pickupLoc = this.resolveLocation(locations, params.pickup_location, "INVALID_LOCATION");
     if (params.return_location) {
       this.resolveLocation(locations, params.return_location, "INVALID_LOCATION");
@@ -782,13 +793,14 @@ export class PartnerOfferService {
       vehicle_id: string;
       selected_extras?: Array<{ id: string; quantity: number }>;
     },
+    options?: PartnerScopeOptions,
   ) {
     const durationDays = parseDateRangeDays(body.pickup_date, body.return_date);
     if (!Number.isInteger(body.driver_age) || body.driver_age < 18 || body.driver_age > 120) {
       throw new PartnerApiError(400, "VALIDATION_ERROR", "driver_age must be an integer between 18 and 120.");
     }
 
-    const { locations, offers } = await this.buildOffers(parentCompany);
+    const { locations, offers } = await this.buildOffers(parentCompany, options);
     const pickupLoc = this.resolveLocation(locations, body.pickup_location, "INVALID_LOCATION");
     if (body.return_location) {
       this.resolveLocation(locations, body.return_location, "INVALID_LOCATION");

@@ -6,6 +6,7 @@ import { RevixSelect } from "@/components/ui/RevixSelect";
 
 import { StudioTooltip } from "@/components/shared/workspace/StudioTooltip";
 import { CompanyBrandLogo } from "@/components/shared/workspace/CompanyBrandLogo";
+import { ReservationNotificationsBell } from "@/components/shared/workspace/ReservationNotificationsBell";
 import type { AuthUserDto } from "@/store/api/authApi";
 import type { BranchDto, CompanyDto } from "@/store/api/workspaceApi";
 
@@ -23,11 +24,12 @@ export interface StudioTopBarProps {
   onGoCompanySettings: () => void;
   onSelectBranch: (branchId: string) => void;
   onOpenCommandPalette: () => void;
+  onGoReservations?: () => void;
   onGoSecurity?: () => void;
   onLogout: () => void;
 }
 
-export function StudioTopBar({ isRtl, company, user, branches, activeBranch, isLoggingOut, onToggleMobileMenu, isAppLauncherOpen = false, onToggleAppLauncher, onGoHome, onSelectBranch, onOpenCommandPalette, onLogout }: StudioTopBarProps) {
+export function StudioTopBar({ isRtl, company, user, branches, activeBranch, isLoggingOut, onToggleMobileMenu, isAppLauncherOpen = false, onToggleAppLauncher, onGoHome, onSelectBranch, onOpenCommandPalette, onGoReservations, onLogout }: StudioTopBarProps) {
   return (
     <header className="z-40 flex h-[48px] shrink-0 items-center justify-between border-b border-revix-border bg-revix-white px-3 sm:px-4 print:hidden">
       {/* =================================================== */}
@@ -60,8 +62,15 @@ export function StudioTopBar({ isRtl, company, user, branches, activeBranch, isL
           </button>
         </div>
 
-        {/* Right: Quick Search Button */}
+        {/* Right: Notifications & Quick Search Button */}
         <div className="flex shrink-0 items-center gap-1.5">
+          {onGoReservations && (
+            <ReservationNotificationsBell
+              isRtl={isRtl}
+              companyId={company.id}
+              onGoReservations={onGoReservations}
+            />
+          )}
           <button
             type="button"
             onClick={onOpenCommandPalette}
@@ -154,6 +163,14 @@ export function StudioTopBar({ isRtl, company, user, branches, activeBranch, isL
             </kbd>
           </button>
         </StudioTooltip>
+
+        {onGoReservations && (
+          <ReservationNotificationsBell
+            isRtl={isRtl}
+            companyId={company.id}
+            onGoReservations={onGoReservations}
+          />
+        )}
 
         <LanguageSwitcher />
 

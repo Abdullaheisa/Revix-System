@@ -16,6 +16,7 @@ const CompanyNetworkPanel = dynamic(() => import("@/components/workspace/Company
 const PartnerIntegrationsPanel = dynamic(() => import("@/components/workspace/PartnerIntegrationsPanel").then((module) => module.PartnerIntegrationsPanel), { loading: PanelLoading });
 const CompanySettingsPanel = dynamic(() => import("@/components/workspace/CompanySettingsPanel").then((module) => module.CompanySettingsPanel), { loading: PanelLoading });
 const ContractTermsSettingsPanel = dynamic(() => import("@/components/workspace/ContractTermsSettingsPanel").then((module) => module.ContractTermsSettingsPanel), { loading: PanelLoading });
+const WebsiteSettingsPanel = dynamic(() => import("@/components/workspace/WebsiteSettingsPanel").then((module) => module.WebsiteSettingsPanel), { loading: PanelLoading });
 const LocationsManager = dynamic(() => import("@/components/workspace/LocationsManager").then((module) => module.LocationsManager), { loading: PanelLoading });
 const RolesMatrixPanel = dynamic(() => import("@/components/workspace/RolesMatrixPanel").then((module) => module.RolesMatrixPanel), { loading: PanelLoading });
 const TeamMembersPanel = dynamic(() => import("@/components/workspace/TeamMembersPanel").then((module) => module.TeamMembersPanel), { loading: PanelLoading });
@@ -63,6 +64,9 @@ export function WorkspacePageContent({ isRtl, activeSection, activeSubPage, canA
           ) : activeSection === "settings" &&
             activeSubPage === "contract-terms" ? (
             <ContractTermsSettingsPanel isRtl={isRtl} company={company} />
+          ) : activeSection === "settings" &&
+            activeSubPage === "website" ? (
+            <WebsiteSettingsPanel isRtl={isRtl} />
           ) : activeSection === "settings" && activeSubPage === "security" ? (
             <AccountSecurityPanel
               isRtl={isRtl}

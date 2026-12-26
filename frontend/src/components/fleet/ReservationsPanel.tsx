@@ -23,6 +23,7 @@ import {
   reservationNewHref,
 } from "@/lib/workspace/resourceRoutes";
 import { CreateReservationPage } from "./CreateReservationPage";
+import { ReservationDetailModal } from "./ReservationDetailModal";
 
 interface ReservationsPanelProps {
   isRtl: boolean;
@@ -76,6 +77,7 @@ export function ReservationsPanel({ isRtl }: ReservationsPanelProps) {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [selectedReservation, setSelectedReservation] = useState<ReservationDto | null>(null);
   const pageSize = 15;
 
   const reservations = useMemo(() => data?.data ?? [], [data?.data]);
@@ -209,7 +211,13 @@ export function ReservationsPanel({ isRtl }: ReservationsPanelProps) {
                 return (
                   <tr key={r.id} className="hover:bg-revix-surface/35">
                     <td className="px-3.5 py-2.5 font-mono font-bold text-revix-dark whitespace-nowrap">
-                      {r.reservationNumber}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedReservation(r)}
+                        className="cursor-pointer text-revix-primary hover:underline"
+                      >
+                        {r.reservationNumber}
+                      </button>
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="font-semibold text-revix-dark">{r.customerName}</div>
@@ -270,6 +278,14 @@ export function ReservationsPanel({ isRtl }: ReservationsPanelProps) {
                     </td>
                     <td className="px-3.5 py-2.5 text-end whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedReservation(r)}
+                          className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-revix-border bg-white px-2 text-[11px] font-semibold text-revix-dark hover:bg-revix-surface"
+                        >
+                          <RevixIcon name="file-text" size={12} />
+                          <span>{isRtl ? "التفاصيل" : "Details"}</span>
+                        </button>
                         {(r.status === "confirmed" || r.status === "pending") && (
                           <>
                             <Link
@@ -324,6 +340,12 @@ export function ReservationsPanel({ isRtl }: ReservationsPanelProps) {
           className="shrink-0"
         />
       </div>
+
+      <ReservationDetailModal
+        reservation={selectedReservation}
+        isRtl={isRtl}
+        onClose={() => setSelectedReservation(null)}
+      />
     </div>
   );
 }

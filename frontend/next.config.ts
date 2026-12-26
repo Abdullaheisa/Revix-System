@@ -7,6 +7,28 @@ const nextConfig: NextConfig = {
   // React Compiler and Cache Components are intentionally kept disabled.
   devIndicators: false,
   poweredByHeader: false,
+  serverExternalPackages: ["exceljs", "unzipper"],
+  images: {
+    remotePatterns: [
+      {
+        protocol: "http",
+        hostname: "localhost",
+        port: "4000",
+        pathname: "/uploads/**",
+      },
+      {
+        protocol: "http",
+        hostname: "127.0.0.1",
+        port: "4000",
+        pathname: "/uploads/**",
+      },
+    ],
+  },
+  turbopack: {
+    resolveAlias: {
+      exceljs: "exceljs/dist/exceljs.min.js",
+    },
+  },
   async headers() {
     return [
       {

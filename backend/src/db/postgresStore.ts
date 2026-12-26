@@ -7675,5 +7675,315 @@ export class PostgresAuthDataStore implements AuthDataStore {
       createdAt: new Date(row.created_at as string | Date),
     }));
   }
+
+  private mapCompanyWebsiteRow(row: Record<string, unknown>): import("./contracts/storefront.ts").CompanyWebsiteRecord {
+    return {
+      id: String(row.id),
+      companyId: String(row.company_id),
+      siteSlug: String(row.site_slug),
+      customDomain: (row.custom_domain as string | null) ?? null,
+      isEnabled: Boolean(row.is_enabled),
+      heroTitleAr: (row.hero_title_ar as string | null) ?? null,
+      heroTitleEn: (row.hero_title_en as string | null) ?? null,
+      heroSubtitleAr: (row.hero_subtitle_ar as string | null) ?? null,
+      heroSubtitleEn: (row.hero_subtitle_en as string | null) ?? null,
+      heroBackgroundUrl: (row.hero_background_url as string | null) ?? null,
+      whatsappPhone: (row.whatsapp_phone as string | null) ?? null,
+      supportEmail: (row.support_email as string | null) ?? null,
+      bookingNotificationEmail: (row.booking_notification_email as string | null) ?? null,
+      whatsappNotificationsEnabled: row.whatsapp_notifications_enabled !== false,
+      profitMarginType:
+        row.profit_margin_type === "percent" ||
+        row.profit_margin_type === "fixed_per_day" ||
+        row.profit_margin_type === "fixed_per_booking"
+          ? row.profit_margin_type
+          : "none",
+      profitMarginValue: Number(row.profit_margin_value ?? 0),
+      applyProfitToOwnFleet: row.apply_profit_to_own_fleet !== false,
+      applyProfitToLocalPartners: row.apply_profit_to_local_partners !== false,
+      socialInstagram: (row.social_instagram as string | null) ?? null,
+      socialFacebook: (row.social_facebook as string | null) ?? null,
+      socialX: (row.social_x as string | null) ?? null,
+      defaultLocale: row.default_locale === "en" ? "en" : "ar",
+      includeLocalPartners: Boolean(row.include_local_partners),
+      createdAt: new Date(row.created_at as string | Date),
+      updatedAt: new Date(row.updated_at as string | Date),
+    };
+  }
+
+  private mapStorefrontCustomerRow(row: Record<string, unknown>): import("./contracts/storefront.ts").StorefrontCustomerRecord {
+    return {
+      id: String(row.id),
+      websiteId: String(row.website_id),
+      fullName: String(row.full_name),
+      email: String(row.email),
+      phone: (row.phone as string | null) ?? null,
+      passwordHash: String(row.password_hash),
+      status: row.status === "disabled" ? "disabled" : "active",
+      createdAt: new Date(row.created_at as string | Date),
+      updatedAt: new Date(row.updated_at as string | Date),
+    };
+  }
+
+  private mapStorefrontExtraRow(row: Record<string, unknown>): import("./contracts/storefront.ts").StorefrontExtraRecord {
+    return {
+      id: String(row.id),
+      websiteId: String(row.website_id),
+      companyId: String(row.company_id),
+      nameAr: String(row.name_ar),
+      nameEn: String(row.name_en),
+      descriptionAr: (row.description_ar as string | null) ?? null,
+      descriptionEn: (row.description_en as string | null) ?? null,
+      pricingType: row.pricing_type === "per_booking" ? "per_booking" : "per_day",
+      price: Number(row.price ?? 0),
+      maxQuantity: Number(row.max_quantity ?? 1),
+      isActive: Boolean(row.is_active),
+      sortOrder: Number(row.sort_order ?? 0),
+      createdAt: new Date(row.created_at as string | Date),
+      updatedAt: new Date(row.updated_at as string | Date),
+    };
+  }
+
+  async getCompanyWebsite(companyId: string) {
+    const res = await this.pool.query(`SELECT * FROM company_websites WHERE company_id = $1 LIMIT 1`, [companyId]);
+    return res.rows[0] ? this.mapCompanyWebsiteRow(res.rows[0]) : null;
+  }
+
+  async upsertCompanyWebsite(companyId: string, input: import("./contracts/storefront.ts").UpsertCompanyWebsiteInput) {
+    const res = await this.pool.query(
+      `INSERT INTO company_websites (
+         company_id, site_slug, custom_domain, is_enabled,
+         hero_title_ar, hero_title_en, hero_subtitle_ar, hero_subtitle_en, hero_background_url,
+         whatsapp_phone, support_email, booking_notification_email, whatsapp_notifications_enabled,
+         profit_margin_type, profit_margin_value,
+         apply_profit_to_own_fleet, apply_profit_to_local_partners,
+         social_instagram, social_facebook, social_x,
+         default_locale, include_local_partners
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+       ON CONFLICT (company_id) DO UPDATE SET
+         site_slug = EXCLUDED.site_slug,
+         custom_domain = EXCLUDED.custom_domain,
+         is_enabled = EXCLUDED.is_enabled,
+         hero_title_ar = EXCLUDED.hero_title_ar,
+         hero_title_en = EXCLUDED.hero_title_en,
+         hero_subtitle_ar = EXCLUDED.hero_subtitle_ar,
+         hero_subtitle_en = EXCLUDED.hero_subtitle_en,
+         hero_background_url = EXCLUDED.hero_background_url,
+         whatsapp_phone = EXCLUDED.whatsapp_phone,
+         support_email = EXCLUDED.support_email,
+         booking_notification_email = COALESCE(EXCLUDED.booking_notification_email, company_websites.booking_notification_email),
+         whatsapp_notifications_enabled = EXCLUDED.whatsapp_notifications_enabled,
+         profit_margin_type = EXCLUDED.profit_margin_type,
+         profit_margin_value = EXCLUDED.profit_margin_value,
+         apply_profit_to_own_fleet = EXCLUDED.apply_profit_to_own_fleet,
+         apply_profit_to_local_partners = EXCLUDED.apply_profit_to_local_partners,
+         social_instagram = EXCLUDED.social_instagram,
+         social_facebook = EXCLUDED.social_facebook,
+         social_x = EXCLUDED.social_x,
+         default_locale = EXCLUDED.default_locale,
+         include_local_partners = EXCLUDED.include_local_partners,
+         updated_at = NOW()
+       RETURNING *`,
+      [
+        companyId,
+        input.siteSlug.trim().toLowerCase(),
+        input.customDomain?.trim().toLowerCase() || null,
+        input.isEnabled,
+        input.heroTitleAr?.trim() || null,
+        input.heroTitleEn?.trim() || null,
+        input.heroSubtitleAr?.trim() || null,
+        input.heroSubtitleEn?.trim() || null,
+        input.heroBackgroundUrl?.trim() || null,
+        input.whatsappPhone?.trim() || null,
+        input.supportEmail?.trim().toLowerCase() || null,
+        input.bookingNotificationEmail === undefined ? null : input.bookingNotificationEmail?.trim().toLowerCase() || null,
+        input.whatsappNotificationsEnabled ?? true,
+        input.profitMarginType ?? "none",
+        Math.max(0, Number(input.profitMarginValue ?? 0)),
+        input.applyProfitToOwnFleet ?? true,
+        input.applyProfitToLocalPartners ?? true,
+        input.socialInstagram?.trim() || null,
+        input.socialFacebook?.trim() || null,
+        input.socialX?.trim() || null,
+        input.defaultLocale,
+        input.includeLocalPartners,
+      ],
+    );
+    return this.mapCompanyWebsiteRow(res.rows[0]!);
+  }
+
+  async findEnabledWebsiteBySlug(slug: string) {
+    const res = await this.pool.query(
+      `SELECT * FROM company_websites WHERE LOWER(site_slug) = $1 AND is_enabled = TRUE LIMIT 1`,
+      [slug.trim().toLowerCase()],
+    );
+    return res.rows[0] ? this.mapCompanyWebsiteRow(res.rows[0]) : null;
+  }
+
+  async findEnabledWebsiteByDomain(domain: string) {
+    const res = await this.pool.query(
+      `SELECT * FROM company_websites WHERE LOWER(custom_domain) = $1 AND is_enabled = TRUE LIMIT 1`,
+      [domain.trim().toLowerCase()],
+    );
+    return res.rows[0] ? this.mapCompanyWebsiteRow(res.rows[0]) : null;
+  }
+
+  async findStorefrontCustomerByEmail(websiteId: string, email: string) {
+    const res = await this.pool.query(
+      `SELECT * FROM storefront_customers WHERE website_id = $1 AND LOWER(email) = $2 LIMIT 1`,
+      [websiteId, email.trim().toLowerCase()],
+    );
+    return res.rows[0] ? this.mapStorefrontCustomerRow(res.rows[0]) : null;
+  }
+
+  async findStorefrontCustomerById(websiteId: string, customerId: string) {
+    const res = await this.pool.query(
+      `SELECT * FROM storefront_customers WHERE website_id = $1 AND id = $2 LIMIT 1`,
+      [websiteId, customerId],
+    );
+    return res.rows[0] ? this.mapStorefrontCustomerRow(res.rows[0]) : null;
+  }
+
+  async createStorefrontCustomer(input: {
+    websiteId: string;
+    fullName: string;
+    email: string;
+    phone?: string | null;
+    passwordHash: string;
+  }) {
+    const res = await this.pool.query(
+      `INSERT INTO storefront_customers (website_id, full_name, email, phone, password_hash)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [input.websiteId, input.fullName.trim(), input.email.trim().toLowerCase(), input.phone?.trim() || null, input.passwordHash],
+    );
+    return this.mapStorefrontCustomerRow(res.rows[0]!);
+  }
+
+  async createStorefrontCustomerSession(input: {
+    customerId: string;
+    websiteId: string;
+    tokenHash: string;
+    expiresAt: Date;
+  }) {
+    const res = await this.pool.query(
+      `INSERT INTO storefront_customer_sessions (customer_id, website_id, token_hash, expires_at)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [input.customerId, input.websiteId, input.tokenHash, input.expiresAt.toISOString()],
+    );
+    const row = res.rows[0]!;
+    return {
+      id: String(row.id),
+      customerId: String(row.customer_id),
+      websiteId: String(row.website_id),
+      tokenHash: String(row.token_hash),
+      expiresAt: new Date(row.expires_at as string | Date),
+      revokedAt: row.revoked_at ? new Date(row.revoked_at as string | Date) : null,
+      createdAt: new Date(row.created_at as string | Date),
+    };
+  }
+
+  async findActiveStorefrontCustomerSessionByTokenHash(tokenHash: string, now: Date) {
+    const res = await this.pool.query(
+      `SELECT * FROM storefront_customer_sessions
+       WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2
+       LIMIT 1`,
+      [tokenHash, now.toISOString()],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      customerId: String(row.customer_id),
+      websiteId: String(row.website_id),
+      tokenHash: String(row.token_hash),
+      expiresAt: new Date(row.expires_at as string | Date),
+      revokedAt: row.revoked_at ? new Date(row.revoked_at as string | Date) : null,
+      createdAt: new Date(row.created_at as string | Date),
+    };
+  }
+
+  async revokeStorefrontCustomerSessionByTokenHash(tokenHash: string, revokedAt: Date) {
+    await this.pool.query(
+      `UPDATE storefront_customer_sessions SET revoked_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL`,
+      [tokenHash, revokedAt.toISOString()],
+    );
+  }
+
+  async listStorefrontExtras(websiteId: string, options?: { activeOnly?: boolean }) {
+    const query = options?.activeOnly
+      ? `SELECT * FROM storefront_extras WHERE website_id = $1 AND is_active = TRUE ORDER BY sort_order ASC, created_at ASC`
+      : `SELECT * FROM storefront_extras WHERE website_id = $1 ORDER BY sort_order ASC, created_at ASC`;
+    const res = await this.pool.query(query, [websiteId]);
+    return res.rows.map((r) => this.mapStorefrontExtraRow(r));
+  }
+
+  async createStorefrontExtra(input: import("./contracts/storefront.ts").CreateStorefrontExtraInput) {
+    const res = await this.pool.query(
+      `INSERT INTO storefront_extras (
+         website_id, company_id, name_ar, name_en, description_ar, description_en,
+         pricing_type, price, max_quantity, is_active, sort_order
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       RETURNING *`,
+      [
+        input.websiteId,
+        input.companyId,
+        input.nameAr.trim(),
+        input.nameEn.trim(),
+        input.descriptionAr?.trim() || null,
+        input.descriptionEn?.trim() || null,
+        input.pricingType,
+        Math.max(0, Number(input.price)),
+        Math.min(20, Math.max(1, Number(input.maxQuantity ?? 1))),
+        input.isActive ?? true,
+        Number(input.sortOrder ?? 0),
+      ],
+    );
+    return this.mapStorefrontExtraRow(res.rows[0]!);
+  }
+
+  async updateStorefrontExtra(
+    websiteId: string,
+    extraId: string,
+    input: import("./contracts/storefront.ts").UpdateStorefrontExtraInput,
+  ) {
+    const res = await this.pool.query(
+      `UPDATE storefront_extras SET
+         name_ar = COALESCE($3, name_ar),
+         name_en = COALESCE($4, name_en),
+         description_ar = CASE WHEN $5::boolean THEN $6 ELSE description_ar END,
+         description_en = CASE WHEN $7::boolean THEN $8 ELSE description_en END,
+         pricing_type = COALESCE($9, pricing_type),
+         price = COALESCE($10, price),
+         max_quantity = COALESCE($11, max_quantity),
+         is_active = COALESCE($12, is_active),
+         sort_order = COALESCE($13, sort_order),
+         updated_at = NOW()
+       WHERE website_id = $1 AND id = $2
+       RETURNING *`,
+      [
+        websiteId,
+        extraId,
+        input.nameAr?.trim() ?? null,
+        input.nameEn?.trim() ?? null,
+        input.descriptionAr !== undefined,
+        input.descriptionAr?.trim() || null,
+        input.descriptionEn !== undefined,
+        input.descriptionEn?.trim() || null,
+        input.pricingType ?? null,
+        input.price !== undefined ? Math.max(0, Number(input.price)) : null,
+        input.maxQuantity !== undefined ? Math.min(20, Math.max(1, Number(input.maxQuantity))) : null,
+        input.isActive ?? null,
+        input.sortOrder ?? null,
+      ],
+    );
+    return res.rows[0] ? this.mapStorefrontExtraRow(res.rows[0]) : null;
+  }
+
+  async deleteStorefrontExtra(websiteId: string, extraId: string) {
+    const res = await this.pool.query(`DELETE FROM storefront_extras WHERE website_id = $1 AND id = $2`, [websiteId, extraId]);
+    return (res.rowCount ?? 0) > 0;
+  }
 }
 

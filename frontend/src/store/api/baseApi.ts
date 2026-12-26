@@ -82,6 +82,8 @@ export const baseApi = createApi({
     "Customer",
     "RentalContract",
     "PlatformAdmin",
+    "CompanyWebsite",
+    "StorefrontCustomer",
   ],
   endpoints: () => ({}),
 });

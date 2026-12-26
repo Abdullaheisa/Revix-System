@@ -878,6 +878,63 @@ export interface AuthDataStore {
     status: PartnerApiKeyStatus,
   ): Promise<PartnerApiKeyRecord | null>;
   recordPartnerApiKeyUsage(keyId: string): Promise<void>;
+
+  // Storeback (Company White-label Booking Websites)
+  getCompanyWebsite(
+    companyId: string,
+  ): Promise<import("./contracts/storefront.ts").CompanyWebsiteRecord | null>;
+  upsertCompanyWebsite(
+    companyId: string,
+    input: import("./contracts/storefront.ts").UpsertCompanyWebsiteInput,
+  ): Promise<import("./contracts/storefront.ts").CompanyWebsiteRecord>;
+  findEnabledWebsiteBySlug(
+    slug: string,
+  ): Promise<import("./contracts/storefront.ts").CompanyWebsiteRecord | null>;
+  findEnabledWebsiteByDomain(
+    domain: string,
+  ): Promise<import("./contracts/storefront.ts").CompanyWebsiteRecord | null>;
+  findStorefrontCustomerByEmail(
+    websiteId: string,
+    email: string,
+  ): Promise<import("./contracts/storefront.ts").StorefrontCustomerRecord | null>;
+  findStorefrontCustomerById(
+    websiteId: string,
+    customerId: string,
+  ): Promise<import("./contracts/storefront.ts").StorefrontCustomerRecord | null>;
+  createStorefrontCustomer(input: {
+    websiteId: string;
+    fullName: string;
+    email: string;
+    phone?: string | null;
+    passwordHash: string;
+  }): Promise<import("./contracts/storefront.ts").StorefrontCustomerRecord>;
+  createStorefrontCustomerSession(input: {
+    customerId: string;
+    websiteId: string;
+    tokenHash: string;
+    expiresAt: Date;
+  }): Promise<import("./contracts/storefront.ts").StorefrontCustomerSessionRecord>;
+  findActiveStorefrontCustomerSessionByTokenHash(
+    tokenHash: string,
+    now: Date,
+  ): Promise<import("./contracts/storefront.ts").StorefrontCustomerSessionRecord | null>;
+  revokeStorefrontCustomerSessionByTokenHash(
+    tokenHash: string,
+    revokedAt: Date,
+  ): Promise<void>;
+  listStorefrontExtras(
+    websiteId: string,
+    options?: { activeOnly?: boolean },
+  ): Promise<import("./contracts/storefront.ts").StorefrontExtraRecord[]>;
+  createStorefrontExtra(
+    input: import("./contracts/storefront.ts").CreateStorefrontExtraInput,
+  ): Promise<import("./contracts/storefront.ts").StorefrontExtraRecord>;
+  updateStorefrontExtra(
+    websiteId: string,
+    extraId: string,
+    input: import("./contracts/storefront.ts").UpdateStorefrontExtraInput,
+  ): Promise<import("./contracts/storefront.ts").StorefrontExtraRecord | null>;
+  deleteStorefrontExtra(websiteId: string, extraId: string): Promise<boolean>;
 }
 
 export type * from "./contracts/auth.ts";
@@ -889,3 +946,4 @@ export type * from "./contracts/purchasing.ts";
 export type * from "./contracts/banking.ts";
 export type * from "./contracts/coa.ts";
 export type * from "./contracts/rentals.ts";
+export type * from "./contracts/storefront.ts";

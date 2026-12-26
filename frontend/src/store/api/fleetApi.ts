@@ -2449,6 +2449,7 @@ export interface ReservationDto {
   currencyCode?: string;
   companyName?: string;
   isPartnerReservation?: boolean;
+  externalMetadata?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
 }

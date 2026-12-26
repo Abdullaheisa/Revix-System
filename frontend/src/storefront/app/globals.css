@@ -1,0 +1,932 @@
+@import "tailwindcss";
+
+:root {
+  /* Brand & Semantic Color Tokens (Figma 01 — Foundations) */
+  --revix-primary: #14532D;
+  /* Brand/Primary — Forest Green */
+  --revix-primary-hover: #104626;
+  /* Brand/Primary-Hover */
+  --revix-primary-pressed: #0C3920;
+  /* Brand/Primary-Pressed */
+  --revix-tint: #EDF4EF;
+  /* Brand/Tint — Pale Green Surface */
+  --revix-dark: #111827;
+  /* Text/Primary — Deep Ink */
+  --revix-secondary: #4B5563;
+  /* Text/Secondary — Accessible Slate */
+  --revix-disabled: #6B7280;
+  /* Text/Disabled */
+  --revix-border: #E5E7EB;
+  /* Border/Default — Light Gray */
+  --revix-surface: #F9FAFB;
+  /* Surface/Subtle — Soft Gray */
+  --revix-white: #FFFFFF;
+  /* Background/Default — Pure White */
+  --revix-error: #B42318;
+  /* State/Error — Validation Red */
+
+  /* Font aliases for backwards compatibility */
+  --font-inter: var(--font-jakarta);
+  --font-cairo: var(--font-plex-arabic);
+
+  /* Elevation Policy (Figma: no floating card shadows; dialog only) */
+  --shadow-dialog: 0 4px 4px -4px rgba(12, 12, 13, 0.05),
+    0 16px 16px -8px rgba(12, 12, 13, 0.1);
+
+  /* Motion Tokens (Figma 01 — Foundations & 05 — Overlays & States) */
+  --duration-fast: 180ms;
+  --duration-standard: 300ms;
+  --duration-reveal: 560ms;
+  --stagger-step: 80ms;
+}
+
+@theme inline {
+  /* Color utilities */
+  --color-revix-primary: var(--revix-primary);
+  --color-revix-primary-hover: var(--revix-primary-hover);
+  --color-revix-primary-pressed: var(--revix-primary-pressed);
+  --color-revix-tint: var(--revix-tint);
+  --color-revix-dark: var(--revix-dark);
+  --color-revix-secondary: var(--revix-secondary);
+  --color-revix-disabled: var(--revix-disabled);
+  --color-revix-border: var(--revix-border);
+  --color-revix-surface: var(--revix-surface);
+  --color-revix-white: var(--revix-white);
+  --color-revix-error: var(--revix-error);
+
+  /* Font families */
+  --font-sans: var(--font-interface), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-interface), ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: var(--font-plex-arabic), ui-sans-serif, system-ui, sans-serif;
+
+  /* Balanced Proportional Font Scale */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.15rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.35rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.65rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
+
+  /* Radius scale (Figma 01 — Foundations: 8px, 12px, 16px, 20px) */
+  --radius-control: 0.5rem;
+  /* 8px */
+  --radius-award: 0.75rem;
+  /* 12px */
+  --radius-card: 1rem;
+  /* 16px */
+  --radius-media: 1.25rem;
+  /* 20px */
+
+  /* Shadows */
+  --shadow-dialog: var(--shadow-dialog);
+}
+
+/* Base Bilingual Font & Line-Height Binding */
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+html {
+  --font-interface: var(--font-jakarta);
+}
+
+html[lang="en"],
+html[dir="ltr"] {
+  font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html[lang="ar"],
+html[dir="rtl"] {
+  --font-interface: var(--font-plex-arabic), var(--font-jakarta);
+  font-family: var(--font-interface), ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ==========================================================================
+   GLOBAL ARABIC TYPOGRAPHY CALIBRATION SITE-WIDE
+   Keep Arabic shaping and font weights consistent across pages.
+   ========================================================================== */
+
+/* 1. Prevent heavy clipping & squishing in Arabic connected script */
+html[dir="rtl"] .tracking-tight,
+html[dir="rtl"] .tracking-tighter,
+html[dir="rtl"] .tracking-wide,
+html[dir="rtl"] .tracking-wider,
+html[dir="rtl"] .tracking-widest {
+  letter-spacing: 0 !important;
+}
+
+/* 2. Soften extreme font-weights in Arabic (IBM Plex Sans Arabic has weights through 700) */
+html[dir="rtl"] .font-black {
+  font-weight: 700 !important;
+}
+html[dir="rtl"] .font-extrabold {
+  font-weight: 700 !important;
+}
+
+/* Default Arabic headings. Component typography can override these sizes. */
+@layer base {
+  html[lang="ar"] h1 { font-size: clamp(1.75rem, 3vw, 2.5rem); line-height: 1.35; }
+  html[lang="ar"] h2 { font-size: clamp(1.375rem, 2.4vw, 2rem); line-height: 1.4; }
+  html[lang="ar"] h3 { font-size: clamp(1.125rem, 1.8vw, 1.5rem); line-height: 1.45; }
+}
+
+/* Readable minimum sizes for compact labels and badges. */
+:root {
+  .\text-\[9px\] { font-size: 11px !important; }
+  .\text-\[9\.5px\] { font-size: 11.5px !important; }
+  .\text-\[10px\] { font-size: 12px !important; }
+  .\text-\[10\.5px\] { font-size: 12.5px !important; }
+  .\text-\[11px\] { font-size: 13px !important; }
+  .\text-\[11\.5px\] { font-size: 13.5px !important; }
+  .\text-\[12px\] { font-size: 13.5px !important; }
+  .\text-\[12\.5px\] { font-size: 14px !important; }
+  .\text-\[13px\] { font-size: 14.5px !important; }
+  .\text-\[13\.5px\] { font-size: 15px !important; }
+}
+
+/* Wordmark never changes font or mirrors in RTL */
+.font-wordmark {
+  font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 2rem;
+  /* 32px */
+  line-height: 2.41875rem;
+  /* 38.7px */
+  letter-spacing: -1.8px;
+}
+
+/* Figma Bilingual Typography Scale Helpers */
+.revix-display-h1 {
+  font-weight: 700;
+  font-size: 2.5rem;
+  /* 40px Mobile */
+  line-height: 1.12;
+  letter-spacing: -1.3px;
+}
+
+@media (min-width: 768px) {
+  .revix-display-h1 {
+    font-size: 3.25rem;
+    /* 52px Tablet */
+  }
+}
+
+@media (min-width: 1280px) {
+  .revix-display-h1 {
+    font-size: 4rem;
+    /* 64px Desktop */
+  }
+}
+
+[dir="rtl"] .revix-display-h1 {
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.revix-heading-h2 {
+  font-weight: 700;
+  font-size: 2rem;
+  /* 32px Mobile */
+  line-height: 1.12;
+  letter-spacing: -1.3px;
+}
+
+@media (min-width: 768px) {
+  .revix-heading-h2 {
+    font-size: 2.75rem;
+    /* 44px Tablet & Desktop */
+  }
+}
+
+[dir="rtl"] .revix-heading-h2 {
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.revix-heading-brand {
+  font-weight: 700;
+  font-size: 1.75rem;
+  /* 28px Mobile */
+  line-height: 1.12;
+  letter-spacing: -1.3px;
+}
+
+@media (min-width: 768px) {
+  .revix-heading-brand {
+    font-size: 2.25rem;
+    /* 36px Tablet & Desktop */
+  }
+}
+
+[dir="rtl"] .revix-heading-brand {
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.revix-heading-h3 {
+  font-weight: 600;
+  font-size: 1.5rem;
+  /* 24px Mobile */
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+@media (min-width: 768px) {
+  .revix-heading-h3 {
+    font-size: 1.75rem;
+    /* 28px Tablet & Desktop */
+  }
+}
+
+[dir="rtl"] .revix-heading-h3 {
+  line-height: 1.65;
+}
+
+.revix-card-title {
+  font-weight: 600;
+  font-size: 1.25rem;
+  /* 20px Mobile */
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+@media (min-width: 768px) {
+  .revix-card-title {
+    font-size: 1.5rem;
+    /* 24px Tablet & Desktop */
+  }
+}
+
+[dir="rtl"] .revix-card-title {
+  line-height: 1.65;
+}
+
+.revix-heading-h4 {
+  font-weight: 600;
+  font-size: 1.125rem;
+  /* 18px Mobile */
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+@media (min-width: 768px) {
+  .revix-heading-h4 {
+    font-size: 1.25rem;
+    /* 20px Tablet & Desktop */
+  }
+}
+
+[dir="rtl"] .revix-heading-h4 {
+  line-height: 1.65;
+}
+
+.revix-body-lg {
+  font-weight: 400;
+  font-size: 1.125rem;
+  /* 18px Mobile */
+  line-height: 1.6;
+}
+
+@media (min-width: 768px) {
+  .revix-body-lg {
+    font-size: 1.25rem;
+    /* 20px Tablet & Desktop */
+  }
+}
+
+[dir="rtl"] .revix-body-lg {
+  line-height: 1.7;
+}
+
+.revix-body-md {
+  font-weight: 400;
+  font-size: 1.0625rem;
+  /* 17px */
+  line-height: 1.6;
+}
+
+[dir="rtl"] .revix-body-md {
+  line-height: 1.7;
+}
+
+.revix-body-sm {
+  font-weight: 400;
+  font-size: 0.9375rem;
+  /* 15px */
+  line-height: 1.6;
+}
+
+[dir="rtl"] .revix-body-sm {
+  line-height: 1.7;
+}
+
+.revix-caption {
+  font-weight: 400;
+  font-size: 0.8125rem;
+  /* 13px */
+  line-height: 1.6;
+}
+
+[dir="rtl"] .revix-caption {
+  line-height: 1.7;
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   REVIX SIDEBAR ACCORDION SMOOTH ANIMATIONS
+   GPU-accelerated grid-template-rows expansion & smooth chevron transitions
+   ========================================================================== */
+.sidebar-accordion-wrapper {
+  display: grid;
+  transition: grid-template-rows 300ms cubic-bezier(0.16, 1, 0.3, 1),
+              opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: grid-template-rows, opacity;
+}
+
+.sidebar-accordion-wrapper[data-state="open"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.sidebar-accordion-wrapper[data-state="closed"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   REVIX SEARCH WIDGET & POPUP LUXURY MICRO-ANIMATIONS
+   GPU-accelerated transforms & spring curves
+   ========================================================================== */
+@keyframes revixDropdownEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes revixDropdownExit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+@keyframes revixCalendarEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes revixCalendarExit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+@keyframes revixDatePop {
+  0% {
+    transform: scale(0.86);
+  }
+  50% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes revixSelectPing {
+  0% {
+    transform: scale(0.98);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes revixPulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
+  }
+}
+
+/* ==========================================================================
+   FLUID WATER-DROPLET (LIQUID MORPH) POPUP ANIMATIONS
+   Morphs from/to the trigger origin point with fluid surface tension physics
+   Calm, gentle duration for a luxurious liquid feel
+   ========================================================================== */
+
+/* UPWARD OPENING (Country, Calendar, Time Slots) */
+@keyframes fluidDropEnterUp {
+  0% {
+    opacity: 0;
+    transform: scale(0.2, 0.15) translateY(24px);
+    border-radius: 40px;
+    filter: blur(4px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.03, 1.02) translateY(-4px);
+    border-radius: 22px;
+    filter: blur(0px);
+  }
+  82% {
+    transform: scale(0.99, 0.99) translateY(1px);
+    border-radius: 20px;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+    border-radius: 20px;
+  }
+}
+
+@keyframes fluidDropExitUp {
+  0% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+    border-radius: 20px;
+    filter: blur(0px);
+  }
+  30% {
+    opacity: 0.95;
+    transform: scale(0.96, 1.02) translateY(-2px);
+    border-radius: 24px;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.18, 0.12) translateY(28px);
+    border-radius: 44px;
+    filter: blur(4px);
+  }
+}
+
+/* DOWNWARD OPENING (Location Autocomplete, Currency Selector) */
+@keyframes fluidDropEnterDown {
+  0% {
+    opacity: 0;
+    transform: scale(0.2, 0.15) translateY(-24px);
+    border-radius: 40px;
+    filter: blur(4px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.03, 1.02) translateY(4px);
+    border-radius: 22px;
+    filter: blur(0px);
+  }
+  82% {
+    transform: scale(0.99, 0.99) translateY(-1px);
+    border-radius: 20px;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+    border-radius: 20px;
+  }
+}
+
+@keyframes fluidDropExitDown {
+  0% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+    border-radius: 20px;
+    filter: blur(0px);
+  }
+  30% {
+    opacity: 0.95;
+    transform: scale(0.96, 1.02) translateY(2px);
+    border-radius: 24px;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.18, 0.12) translateY(-28px);
+    border-radius: 44px;
+    filter: blur(4px);
+  }
+}
+
+.animate-fluid-drop-up {
+  animation: fluidDropEnterUp 360ms cubic-bezier(0.34, 1.35, 0.64, 1) forwards;
+  will-change: transform, opacity, border-radius, filter;
+}
+
+.animate-fluid-drop-exit-up {
+  animation: fluidDropExitUp 310ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+  will-change: transform, opacity, border-radius, filter;
+  pointer-events: none;
+}
+
+.animate-fluid-drop-down {
+  animation: fluidDropEnterDown 360ms cubic-bezier(0.34, 1.35, 0.64, 1) forwards;
+  will-change: transform, opacity, border-radius, filter;
+}
+
+.animate-fluid-drop-exit-down {
+  animation: fluidDropExitDown 310ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+  will-change: transform, opacity, border-radius, filter;
+  pointer-events: none;
+}
+
+.animate-revix-dropdown {
+  animation: fluidDropEnterDown 360ms cubic-bezier(0.34, 1.35, 0.64, 1) forwards;
+  will-change: transform, opacity, border-radius, filter;
+}
+
+.animate-revix-dropdown-exit {
+  animation: fluidDropExitDown 310ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+  will-change: transform, opacity, border-radius, filter;
+  pointer-events: none;
+}
+
+.animate-revix-calendar {
+  animation: fluidDropEnterDown 360ms cubic-bezier(0.34, 1.35, 0.64, 1) forwards;
+  will-change: transform, opacity, border-radius, filter;
+}
+
+.animate-revix-calendar-exit {
+  animation: fluidDropExitDown 310ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+  will-change: transform, opacity, border-radius, filter;
+  pointer-events: none;
+}
+
+.animate-revix-date-pop {
+  animation: revixDatePop 260ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.animate-revix-selected-ping {
+  animation: revixSelectPing 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-revix-pulse-glow {
+  animation: revixPulseGlow 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+/* ==========================================================================
+   REVIX CUSTOM TABLE HORIZONTAL SCROLLBAR (TOP & BOTTOM)
+   High visibility, smooth tactile drag, brand accent on active
+   ========================================================================== */
+
+.revix-table-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
+  -webkit-overflow-scrolling: touch;
+}
+
+.revix-table-scrollbar::-webkit-scrollbar {
+  height: 9px;
+  width: 9px;
+}
+
+.revix-table-scrollbar::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 9999px;
+}
+
+.revix-table-scrollbar::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 9999px;
+  border: 2px solid #f1f5f9;
+  transition: background-color 0.15s ease;
+}
+
+.revix-table-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+.revix-table-scrollbar::-webkit-scrollbar-thumb:active {
+  background: #14532D;
+}
+
+/* ==========================================================================
+   REVIX MODAL & OVERLAY SPRING ANIMATIONS
+   ========================================================================== */
+
+@keyframes revixBackdropFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes revixBackdropFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Native Hardware-Accelerated Scroll Progress */
+.revix-scroll-progress-fill {
+  transform-origin: left;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+[dir="rtl"] .revix-scroll-progress-fill {
+  transform-origin: right;
+}
+
+@keyframes revixModalPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(24px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.008) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes revixModalPopOut {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.94) translateY(18px);
+  }
+}
+
+@keyframes revixSheetSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes revixSheetSlideDown {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+.animate-revix-backdrop-in {
+  animation: revixBackdropFadeIn 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-revix-backdrop-out {
+  animation: revixBackdropFadeOut 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-revix-modal-in {
+  animation: revixModalPopIn 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-revix-modal-out {
+  animation: revixModalPopOut 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (max-width: 767px) {
+  .animate-revix-modal-in {
+    animation: revixSheetSlideUp 350ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .animate-revix-modal-out {
+    animation: revixSheetSlideDown 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+}
+
+/* ==========================================================================
+   ADVANCED HERO & INTERACTIVE ANIMATIONS
+   ========================================================================== */
+
+@keyframes kenBurnsSlow {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes buttonShimmerSweep {
+  0% {
+    transform: translateX(-150%) skewX(-20deg);
+  }
+  25%, 100% {
+    transform: translateX(250%) skewX(-20deg);
+  }
+}
+
+@keyframes floatInUp {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-ken-burns {
+  animation: kenBurnsSlow 24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.animate-shimmer-sweep {
+  position: relative;
+  overflow: hidden;
+}
+
+.animate-shimmer-sweep::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+  animation: buttonShimmerSweep 4.5s infinite cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+/* test */
+
+/* ==========================================================================
+   GLOBAL BRAND SCROLLBAR (REVIX FOREST GREEN)
+   Custom modern scrollbar matching the brand primary colors #14532D
+   ========================================================================== */
+
+/* Firefox standard */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(20, 83, 45, 0.45) #f8fafc;
+}
+
+*:hover {
+  scrollbar-color: #14532D #f8fafc;
+}
+
+/* Chrome, Edge, Safari & WebKit browsers */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f8fafc;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(20, 83, 45, 0.45);
+  border-radius: 9999px;
+  border: 2px solid #f8fafc;
+  transition: background-color 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #14532D;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: #0C3920;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ==========================================================================
+   REVIX SIDEBAR PREMIUM SMOOTH SCROLLBAR & ACCORDION
+   Ultra-smooth tactile scroll and accordion motion
+   ========================================================================== */
+
+.revix-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  transition: scrollbar-color 0.3s ease;
+}
+
+.revix-sidebar-scroll:hover {
+  scrollbar-color: rgba(20, 83, 45, 0.4) transparent;
+}
+
+.revix-sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.revix-sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.revix-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+  transition: background-color 0.25s ease;
+}
+
+.revix-sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(20, 83, 45, 0.4);
+}
+
+.revix-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: #14532D;
+}
+
+.revix-sidebar-scroll::-webkit-scrollbar-thumb:active {
+  background: #0C3920;
+}
+
+/* Enhanced Accordion Animation */
+.sidebar-accordion-wrapper {
+  display: grid;
+  transition: grid-template-rows 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
+              opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: grid-template-rows, opacity;
+}
+
+.sidebar-accordion-wrapper[data-state="open"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.sidebar-accordion-wrapper[data-state="closed"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sidebar-accordion-wrapper > div {
+  overflow: hidden;
+}

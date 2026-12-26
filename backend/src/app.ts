@@ -20,6 +20,8 @@ import { WorkspaceService } from "./modules/workspace/workspaceService.ts";
 import { createPartnerRouter } from "./modules/partner/partnerRouter.ts";
 import { createPartnerIntegrationsRouter } from "./modules/partner/partnerIntegrationsRouter.ts";
 import { createPlatformAdminRouter } from "./modules/platformAdmin/platformAdminRouter.ts";
+import { createWebsiteSettingsRouter } from "./modules/storeback/websiteSettingsRouter.ts";
+import { createStorefrontRouter } from "./modules/storeback/storefrontRouter.ts";
 
 export function createApp(options: {
   env: BackendEnvConfig;
@@ -105,6 +107,25 @@ export function createApp(options: {
       teamService,
       store,
       env,
+    }),
+  );
+
+  app.use(
+    "/api/v1/workspace/website",
+    createWebsiteSettingsRouter({
+      authService,
+      teamService,
+      store,
+      env,
+    }),
+  );
+
+  app.use(
+    "/api/v1/storefront",
+    createStorefrontRouter({
+      store,
+      env,
+      emailAdapter,
     }),
   );
 

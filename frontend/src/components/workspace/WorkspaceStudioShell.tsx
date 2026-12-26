@@ -22,6 +22,7 @@ import { isDepartmentId } from "@/lib/workspace/departmentsCatalog";
 import { useLogoutMutation } from "@/store/api/authApi";
 import { extractApiErrorCode } from "@/store/api/baseApi";
 import { useGetWorkspaceContextQuery } from "@/store/api/workspaceApi";
+import { buildBrandOverrideCss } from "@/lib/theme/brandPalette";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   clearPendingUrlPush,
@@ -348,7 +349,8 @@ export function WorkspaceStudioShell({
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-revix-white text-revix-dark">
+    <div className="ws-branded flex h-dvh flex-col overflow-hidden bg-revix-white text-revix-dark">
+      <style>{buildBrandOverrideCss("ws-branded", company.brandColor)}</style>
       <StudioTopBar
         isRtl={isRtl}
         company={company}
@@ -380,6 +382,15 @@ export function WorkspaceStudioShell({
         onOpenCommandPalette={() => {
           setAppLauncherOpen(false);
           dispatch(setCommandPaletteOpen(true));
+        }}
+        onGoReservations={() => {
+          setAppLauncherOpen(false);
+          dispatch(
+            navigateToWorkspacePage({
+              section: "fleet",
+              subPage: "reservations",
+            }),
+          );
         }}
         onGoSecurity={() =>
           dispatch(

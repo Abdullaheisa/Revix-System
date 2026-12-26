@@ -1,0 +1,1396 @@
+{
+  "Common": {
+    "allRightsReserved": "All rights reserved.",
+    "loading": "Loading...",
+    "error": "An error occurred",
+    "search": "Search",
+    "close": "Close"
+  },
+  "Metadata": {
+    "title": "Revix — Partnership for Independent Car Rental Businesses",
+    "description": "Reach international travelers with Revix while keeping your local identity, fleet ownership and day-to-day operations."
+  },
+  "Navigation": {
+    "partnership": {
+      "home": "Home",
+      "presence": "Presence",
+      "network": "Network",
+      "benchmarking": "Benchmarking",
+      "becomePartner": "Become a Partner",
+      "rentACar": "Rent a Car",
+      "languageSwitcher": "العربية",
+      "openMenu": "Open navigation menu",
+      "closeMenu": "Close navigation menu",
+      "contact": "Contact Us"
+    },
+    "booking": {
+      "home": "Rent a Car",
+      "aboutUs": "About us",
+      "faq": "FAQ",
+      "packages": "Packages",
+      "locations": "Locations",
+      "joinOurTeam": "Join our team",
+      "contact": "Contact",
+      "partnerWithUs": "Partner with us",
+      "becomePartner": "Become a Partner",
+      "manageBooking": "Manage booking",
+      "menu": "Menu",
+      "openMenu": "Open navigation menu",
+      "closeMenu": "Close navigation menu"
+    }
+  },
+  "Auth": {
+    "login": {
+      "badge": "Secure Sign In",
+      "title": "Welcome back",
+      "subtitle": "Sign in with your email and password to access your account.",
+      "emailLabel": "Email address",
+      "emailPlaceholder": "e.g. name@example.com",
+      "passwordLabel": "Password",
+      "passwordPlaceholder": "••••••••",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "rememberMe": "Remember me on this device",
+      "forgotPassword": "Forgot password?",
+      "signInButton": "Sign In",
+      "signingIn": "Verifying credentials...",
+      "errorEmpty": "Please enter both your email address and password.",
+      "errorInvalidEmail": "Please enter a valid email address.",
+      "errorInvalidCredentials": "Invalid email or password. Please check your credentials.",
+      "successMessage": "Sign in successful! Redirecting...",
+      "customerSignupPrompt": "Don't have a personal account to book?",
+      "customerSignupLink": "Create Customer Account",
+      "guestLookupPrompt": "Booked as a guest or looking for a single reservation?",
+      "guestLookupLink": "Access booking with reference number",
+      "demoCredentialsTitle": "Quick Test Logins:",
+      "demoAdmin": "Admin Portal",
+      "demoCompany": "Company Portal",
+      "demoCustomer": "Customer Portal"
+    }
+  },
+  "Footer": {
+    "brandDescription": "A distribution partnership for independent rental businesses. Your fleet. Your operations. A wider reach.",
+    "links": {
+      "home": "Home",
+      "presence": "Presence",
+      "network": "Network",
+      "benchmarking": "Benchmarking",
+      "blog": "Blog",
+      "contact": "Contact Us",
+      "faq": "FAQ"
+    },
+    "actions": {
+      "becomePartner": "Become a Partner",
+      "rentACar": "Rent a Car"
+    },
+    "contact": {
+      "email": "info@revixmobility.com",
+      "phone": "01012345678"
+    },
+    "exploreTitle": "Explore",
+    "contactTitle": "Contact & Business",
+    "socialTitle": "Follow Us",
+    "socialDescription": "Stay connected for updates, fleet additions, and special rental offers.",
+    "legal": {
+      "copyright": "© {year} Revix. All rights reserved.",
+      "privacyPolicy": "Privacy Policy [destination pending]",
+      "termsConditions": "Terms & Conditions [destination pending]",
+      "sitemap": "Sitemap"
+    }
+  },
+  "PartnerInquiry": {
+    "modal": {
+      "title": "Let’s talk partnership.",
+      "subtitle": "Your local expertise. A wider conversation.",
+      "closeLabel": "Close partnership inquiry dialog"
+    },
+    "form": {
+      "requiredNote": "* Proposed required fields. Final requirements and privacy wording are subject to approval.",
+      "validationSummary": "Please review the highlighted field.",
+      "fields": {
+        "companyName": {
+          "label": "Company name *",
+          "placeholder": "Your registered business name",
+          "errorRequired": "Enter your registered business name."
+        },
+        "contactName": {
+          "label": "Contact name *",
+          "placeholder": "Full name",
+          "errorRequired": "Enter a contact full name."
+        },
+        "businessEmail": {
+          "label": "Business email *",
+          "placeholder": "name@company.com",
+          "errorInvalid": "Enter a valid business email address."
+        },
+        "phoneNumber": {
+          "label": "Phone number *",
+          "placeholder": "+971 5X XXX XXXX",
+          "errorRequired": "Enter a valid phone number."
+        },
+        "countryCity": {
+          "label": "Country / city *",
+          "placeholder": "Where you operate",
+          "errorRequired": "Enter the country or city where you operate."
+        },
+        "fleetSizeRange": {
+          "label": "Fleet size range *",
+          "placeholder": "Choose a range",
+          "helper": "Select one option · options subject to approval",
+          "errorRequired": "Select your fleet size range.",
+          "options": {
+            "range1": "10 – 49 vehicles",
+            "range2": "50 – 149 vehicles",
+            "range3": "150 – 499 vehicles",
+            "range4": "500+ vehicles"
+          }
+        },
+        "pickupLocations": {
+          "label": "Airport / pickup locations *",
+          "placeholder": "Airport, city or service area",
+          "errorRequired": "Enter your airport or pickup locations."
+        },
+        "currentSystem": {
+          "label": "Current system (optional)",
+          "placeholder": "Booking or fleet-management system"
+        },
+        "message": {
+          "label": "Message (optional)",
+          "placeholder": "Tell us a little about your operation and what you’re looking for."
+        }
+      },
+      "privacyNotice": "We’ll use these details to discuss your inquiry. Draft privacy notice — final policy and processing requirements to be confirmed. Do not submit sensitive documents.",
+      "submit": "Send partnership inquiry",
+      "mockupNote": "Design mockup only · not backend-connected"
+    },
+    "success": {
+      "badge": "Success state · static design only",
+      "title": "Thank you for introducing your business.",
+      "description": "Your inquiry has been received. The partnership team will review your details.",
+      "close": "Close",
+      "note": "Proposed confirmation wording. No submission has actually been sent."
+    }
+  },
+  "Layout": {
+    "PartnershipNavbar": "PartnershipNavbar",
+    "PartnershipFooter": "PartnershipFooter",
+    "BookingNavbar": "BookingNavbar",
+    "BookingFooter": "BookingFooter",
+    "AdminLayout": "AdminLayout"
+  },
+  "Pages": {
+    "PartnershipLandingPage": "PartnershipLandingPage",
+    "PresencePage": "PresencePage",
+    "NetworkPage": "NetworkPage",
+    "BenchmarkingPage": "BenchmarkingPage",
+    "BookingSearchPage": "BookingSearchPage",
+    "VehicleSearchResultsPage": "VehicleSearchResultsPage",
+    "VehicleExtrasPage": "VehicleExtrasPage",
+    "BookingReviewAndFormPage": "BookingReviewAndFormPage",
+    "ManageBookingLookupPage": "ManageBookingLookupPage",
+    "ManageBookingDetailsPage": "ManageBookingDetailsPage",
+    "AdminLoginPage": "AdminLoginPage",
+    "AdminDashboardPage": "AdminDashboardPage",
+    "PartnershipRequestsPage": "PartnershipRequestsPage",
+    "PartnershipRequestDetailsPage": "PartnershipRequestDetailsPage",
+    "AdminBookingsPage": "AdminBookingsPage",
+    "AdminBookingDetailsPage": "AdminBookingDetailsPage",
+    "ProfitMarginPage": "ProfitMarginPage",
+    "VehicleImageLibraryPage": "VehicleImageLibraryPage",
+    "VehicleInventoryPage": "VehicleInventoryPage",
+    "AddVehiclePage": "AddVehiclePage",
+    "ImportVehiclesPage": "ImportVehiclesPage",
+    "EditVehiclePage": "EditVehiclePage"
+  },
+  "HomeSections": {
+    "HeroSection": "HeroSection",
+    "TransparentPartnershipTermsSection": "TransparentPartnershipTermsSection",
+    "WhoWereLookingForSection": "WhoWereLookingForSection",
+    "HowItWorksSection": "HowItWorksSection",
+    "TwoBrandsOneFleetSection": "TwoBrandsOneFleetSection",
+    "WhatRevixIsAndIsNotSection": "WhatRevixIsAndIsNotSection",
+    "PartnershipBenefitsSection": "PartnershipBenefitsSection",
+    "PartnerTestimonialsSection": "PartnerTestimonialsSection",
+    "AwardsRecognitionSection": "AwardsRecognitionSection",
+    "PartnershipFinalCTASection": "PartnershipFinalCTASection",
+    "PartnerInquiryForm": "PartnerInquiryForm",
+    "hero": {
+      "headline": "Go international. Stay unmistakably you.",
+      "description": "Reach international travelers with Revix while keeping your local identity, fleet ownership and day-to-day operations. Your business stays yours. Its reach goes further.",
+      "primaryCta": "Become a Partner",
+      "secondaryCta": "Learn How It Works",
+      "signatureLeft": "Your fleet stays yours.",
+      "signatureRight": "Its reach travels further.",
+      "imageAlt": "Independent rental fleet handover on a sunlit coastal road"
+    },
+    "transparentTerms": {
+      "heading": "A clear starting point.",
+      "description": "A straightforward conversation, built around your rental business.",
+      "items": {
+        "noFranchiseFee": {
+          "title": "No franchise fee",
+          "description": "Start a partnership conversation without an upfront franchise fee."
+        },
+        "fleetParticipation": {
+          "title": "Fleet participation",
+          "description": "Agree the vehicles and locations that fit your operation."
+        },
+        "partnershipTerms": {
+          "title": "Partnership terms",
+          "description": "Discuss a model aligned with your business."
+        }
+      }
+    },
+    "whoWereLookingFor": {
+      "heading": "Built for local expertise.",
+      "description": "We’re looking for independent rental businesses that care about the experience at every handover.",
+      "imageCaption": "Local care is what makes the journey personal.",
+      "imageAlt": "Rental specialist handing vehicle keys to an international traveler",
+      "items": {
+        "licensed": {
+          "title": "Licensed rental businesses",
+          "description": "An established local operation with the knowledge to serve travelers well."
+        },
+        "reliableFleet": {
+          "title": "A reliable fleet, professionally managed",
+          "description": "Insured vehicles and a considered pickup, handover and return experience."
+        },
+        "pickupOperations": {
+          "title": "Airport or local pickup operations",
+          "description": "Locations that make it practical for travelers to start their journey."
+        }
+      }
+    },
+    "howItWorks": {
+      "heading": "A partnership, step by step.",
+      "description": "Start with a conversation. Build the right way forward together.",
+      "steps": {
+        "step1": {
+          "number": "01",
+          "title": "Tell us about your business",
+          "description": "Apply with your company details, operating locations and fleet profile."
+        },
+        "step2": {
+          "number": "02",
+          "title": "Review and onboard",
+          "description": "Discuss the fit with Revix and work through the agreed onboarding steps."
+        },
+        "step3": {
+          "number": "03",
+          "title": "Reach travelers. Serve locally.",
+          "description": "Your fleet is presented through agreed distribution. You handle the customer and rental operations."
+        }
+      }
+    },
+    "twoBrandsOneFleet": {
+      "heading": "Two brands. One fleet.",
+      "description": "Local ownership and international reach belong in the same picture.",
+      "localCard": {
+        "eyebrow": "Your local brand",
+        "title": "Your name. Your know-how.",
+        "description": "You own and manage the fleet, lead the handover and care for the customer locally.",
+        "placeholderTitle": "LOCAL RENTAL CO.",
+        "placeholderCaption": "Illustrative local brand placeholder"
+      },
+      "revixCard": {
+        "eyebrow": "Revix customer-facing distribution",
+        "title": "A wider world of travelers.",
+        "description": "Your fleet is presented through the Revix presence and distribution channels agreed for your partnership.",
+        "signature": "revix"
+      },
+      "imageCaption": "One fleet, with a local operational home and an agreed customer-facing reach.",
+      "imageAlt": "Modern rental vehicles prepared at a local partner facility"
+    },
+    "whatRevixIsAndIsNot": {
+      "heading": "More reach. Not less independence.",
+      "isCard": {
+        "title": "What Revix is",
+        "description": "A partnership and distribution model designed to help independent rental companies reach more potential customers.",
+        "highlight": "A wider reach, with local expertise at its heart."
+      },
+      "isNotCard": {
+        "title": "What Revix is not",
+        "description": "Not a replacement for your local identity. Not a requirement to surrender fleet ownership or your day-to-day rental operations.",
+        "highlight": "Your business remains your business."
+      }
+    },
+    "partnershipBenefits": {
+      "heading": "Built around what you do best.",
+      "description": "You focus on the rental experience. We work together on how more travelers find it.",
+      "items": {
+        "visibility": {
+          "title": "International visibility",
+          "description": "Present your rental offer to travelers looking beyond their home market."
+        },
+        "distribution": {
+          "title": "Agreed distribution",
+          "description": "Define the channels and locations that make sense for your partnership."
+        },
+        "identity": {
+          "title": "Your local identity",
+          "description": "Keep the brand and operational knowledge you have built in your market."
+        },
+        "clearModel": {
+          "title": "A clear model",
+          "description": "Discuss how the partnership works before moving forward together."
+        },
+        "newAudiences": {
+          "title": "New audiences",
+          "description": "Create an opportunity to connect with international visitor segments."
+        },
+        "onboardingSupport": {
+          "title": "Onboarding support",
+          "description": "Work through the agreed setup with a conversation, not a leap into the unknown."
+        }
+      }
+    },
+    "partnerTestimonials": {
+      "heading": "What our partners say",
+      "description": "Trusted by ambitious independent rental companies expanding their international reach.",
+      "quote": "“Partnering with Revix opened up direct access to European and Middle Eastern travelers without forcing us into rigid franchise mandates. Our brand and fleet remain 100% ours.”",
+      "attribution": "Managing Director, Alpine Fleet Services",
+      "secondaryQuote": "“Seamless reservation dispatching and complete transparency on pricing. It is the ideal model for independent operators who value operational freedom.”",
+      "secondaryAttribution": "Operations Director, Riviera Mobility Network"
+    },
+    "awardsRecognition": {
+      "heading": "Awards & recognition",
+      "description": "Industry acknowledgment for transparent fleet distribution and digital mobility innovation.",
+      "items": [
+        {
+          "title": "World Travel Awards",
+          "subtitle": "Excellence in Fleet Distribution 2025"
+        },
+        {
+          "title": "European Mobility Innovator",
+          "subtitle": "Best B2B Rental Partnership Network"
+        },
+        {
+          "title": "Global Fleet Forum",
+          "subtitle": "Outstanding Operational Independence"
+        },
+        {
+          "title": "MENA Travel Tech Award",
+          "subtitle": "Premier Independent Mobility Partner"
+        }
+      ]
+    },
+    "finalCta": {
+      "heading": "Ready to put your fleet in front of international travelers?",
+      "description": "Tell us about your rental business. Let’s explore a partnership that fits.",
+      "cta": "Become a Partner"
+    }
+  },
+  "Presence": {
+    "hero": {
+      "title": "Where Revix Partners Operate",
+      "description": "Revix's car-rental partnerships operate across the Middle East and North Africa, with more markets ahead. If your market isn't on the map yet, it could be next.",
+      "headquarters": {
+        "corporate": {
+          "label": "Corporate HQ"
+        },
+        "partnership": {
+          "label": "Partnership HQ"
+        }
+      }
+    },
+    "markets": {
+      "operationalTitle": "Operational Markets",
+      "operationalDescription": "Revix's operational car-rental markets across the Middle East and North Africa.",
+      "regions": {
+        "middleEast": {
+          "title": "Middle East",
+          "countries": [
+            {
+              "name": "Kuwait",
+              "flag": "🇰🇼"
+            },
+            {
+              "name": "United Arab Emirates",
+              "flag": "🇦🇪"
+            },
+            {
+              "name": "Oman",
+              "flag": "🇴🇲"
+            },
+            {
+              "name": "Jordan",
+              "flag": "🇯🇴"
+            },
+            {
+              "name": "Qatar",
+              "flag": "🇶🇦"
+            },
+            {
+              "name": "Saudi Arabia",
+              "flag": "🇸🇦"
+            }
+          ]
+        },
+        "northAfrica": {
+          "title": "North Africa",
+          "countries": [
+            {
+              "name": "Egypt",
+              "flag": "🇪🇬"
+            },
+            {
+              "name": "Morocco",
+              "flag": "🇲🇦"
+            }
+          ]
+        }
+      },
+      "expansionTitle": "Expansion Markets",
+      "expansionSubtitle": "Partnerships in progress",
+      "expansionCountries": [
+        {
+          "name": "Lebanon",
+          "flag": "🇱🇧"
+        },
+        {
+          "name": "India",
+          "flag": "🇮🇳"
+        },
+        {
+          "name": "Tunisia",
+          "flag": "🇹🇳"
+        },
+        {
+          "name": "South Africa",
+          "flag": "🇿🇦"
+        },
+        {
+          "name": "Turkey",
+          "flag": "🇹🇷"
+        }
+      ],
+      "invitation": {
+        "title": "Don't See Your Market?",
+        "description": "We're actively looking for partners at international airports worldwide. Apply now.",
+        "button": "Apply Now"
+      }
+    },
+    "contact": {
+      "title": "Get in Touch",
+      "subtitle": "Ready to discuss a partnership? Reach out to our team.",
+      "emailCard": {
+        "label": "Email",
+        "value": "partner@revix.global",
+        "description": "For partnership inquiries and business development"
+      },
+      "hqCard": {
+        "label": "Headquarters",
+        "value": "Kuwait",
+        "description": "Corporate and partnership headquarters"
+      }
+    },
+    "faq": {
+      "title": "Frequently Asked Questions",
+      "subtitle": "Find answers to common questions about partnership terms, integration, and how Revix works",
+      "items": [
+        {
+          "question": "What are the contract terms?",
+          "answer": "Revix operates under a fixed, standardized partnership agreement designed to be fair and balanced for both parties. Each partnership includes a defined probation period, after which the relationship continues subject to performance and compliance with agreed terms. Termination rights are clearly defined and apply equally to both parties."
+        },
+        {
+          "question": "How does the commercial model work?",
+          "answer": "Revix operates on a success-based fee structure, applied only to completed and qualifying bookings generated through the Revix network. You retain full control of your pricing and revenue."
+        },
+        {
+          "question": "Will I maintain operational control of my fleet?",
+          "answer": "Yes. You remain fully responsible for fleet operations, pricing, customer handling, regulatory compliance, and insurance. Revix does not interfere with your operations or impose operational requirements."
+        },
+        {
+          "question": "Is Revix a franchise or rental operator?",
+          "answer": "No. Revix is not a franchise, not a rental operator, and not a booking agent. Revix operates as a B2B strategic partner, connecting qualified local car rental operators to global demand channels under a structured partnership and licensing model. Revix does not own or operate fleets or control partner operations."
+        },
+        {
+          "question": "Who is Revix designed for?",
+          "answer": "Revix partners with strong, licensed local car rental companies seeking international exposure, brand elevation, and access to global demand, without losing operational independence."
+        },
+        {
+          "question": "How do we get started?",
+          "answer": "Partnerships begin with a commercial, operational, and technical assessment to confirm mutual fit, covering key aspects such as location, fleet readiness, customer service standards, and pricing. Detailed terms and next steps are shared directly during the onboarding process."
+        }
+      ]
+    },
+    "guidance": {
+      "legalTitle": "Legal Disclaimer",
+      "legalDescription": "The above information is provided for general guidance only and does not constitute a binding offer. All commercial, technical, and operational terms are subject to formal agreement.",
+      "questionsTitle": "Still have questions?",
+      "questionsSubtitle": "Our partnership team is ready to discuss your specific needs and answer any questions.",
+      "contactButton": "Contact Our Team"
+    }
+  },
+  "Network": {
+    "hero": {
+      "title": "Where Your Cars Get Booked",
+      "description": "As a Revix partner, your fleet appears on booking websites, comparison sites, travel brokers, and wholesale platforms used by travelers and travel agents worldwide. These are the channels that bring international customers to your counter.",
+      "button": "Join Our Network"
+    },
+    "bookings": {
+      "title": "How Bookings Reach You",
+      "description": "A traveler in London searches for a rental car at your airport on Booking.com. A travel agent in Berlin books through Auto Europe for a client flying to your city. A corporate travel platform routes a business traveler your way. Someone books directly on Revix.com. All of these bookings flow through the Revix network and B2B systems to your counter. You handle the car. We handle everything before it.",
+      "channels": [
+        {
+          "title": "Revix.com",
+          "description": "Global distribution platform connecting car rental operators with worldwide booking channels.",
+          "action": "Learn More"
+        },
+        {
+          "title": "Revix B2B Portal",
+          "description": "Business partner portal for seamless integration, reporting, and partnership management."
+        },
+        {
+          "title": "Technology Solutions",
+          "description": "Advanced APIs and integration tools powering the Revix ecosystem."
+        }
+      ]
+    },
+    "partnerNetwork": {
+      "title": "Our Partner Network",
+      "description": "Your fleet appears across multiple channels — from consumer booking sites to wholesale platforms and travel brokers. Choose a category to explore.",
+      "filters": {
+        "all": "All",
+        "connectedPartners": "Connected Partners",
+        "revixDirect": "Revix Direct"
+      },
+      "visitWebsite": "Visit Website",
+      "connectedPartnerDescription": "Distribution partner registered with Revix.",
+      "loadingPartners": "Loading connected partners...",
+      "partnersLoadError": "Connected partners could not be loaded right now.",
+      "noConnectedPartners": "No connected partners have been added yet.",
+      "revixDirect": {
+        "name": "Revix Car Rental",
+        "description": "Book directly on the Revix Car Rental website."
+      }
+    },
+    "invitation": {
+      "title": "Ready to Join the Network?",
+      "description": "Connect your car rental business with global booking platforms and expand your reach to international travelers.",
+      "button": "Become a Partner Today"
+    }
+  },
+  "Benchmarking": {
+    "hero": {
+      "title": "Why Revix, Not a Franchise?",
+      "description": "Local operators have options: go independent, join a franchise, or partner with Revix. Here is what each path actually looks like."
+    },
+    "comparison": {
+      "title": "Cost & Model Comparison",
+      "criteriaHeader": "Criteria",
+      "columns": {
+        "criteria": "Criteria",
+        "independent": "Going Independent",
+        "franchise": "Joining a Franchise",
+        "revix": "Partnering with Revix"
+      },
+      "rows": [
+        {
+          "id": "upfront-cost",
+          "criteria": "Upfront cost",
+          "independent": "None",
+          "franchise": "$50K-$500K+",
+          "revix": "None"
+        },
+        {
+          "id": "brand-recognition",
+          "criteria": "Brand recognition internationally",
+          "independent": "None",
+          "franchise": "High but their brand",
+          "revix": "Yes, and you keep your local brand"
+        },
+        {
+          "id": "global-platforms",
+          "criteria": "Access to global platforms",
+          "independent": "Do it yourself",
+          "franchise": "Included, their terms",
+          "revix": "20+ platforms, your pricing"
+        },
+        {
+          "id": "pricing-control",
+          "criteria": "Control over pricing",
+          "independent": "Full",
+          "franchise": "Limited",
+          "revix": "Full"
+        },
+        {
+          "id": "exit-terms",
+          "criteria": "Exit terms",
+          "independent": "N/A",
+          "franchise": "Years-long contract",
+          "revix": "Leave anytime"
+        },
+        {
+          "id": "revenue-model",
+          "criteria": "Revenue model",
+          "independent": "All yours, no reach",
+          "franchise": "Fee-based",
+          "revix": "Revenue share, no upfront"
+        },
+        {
+          "id": "local-brand-identity",
+          "criteria": "Local brand identity",
+          "independent": "Kept",
+          "franchise": "Replaced",
+          "revix": "Kept for local, Revix for international"
+        },
+        {
+          "id": "broker-access",
+          "criteria": "Broker/wholesale access",
+          "independent": "None",
+          "franchise": "Limited",
+          "revix": "Full network access"
+        }
+      ],
+      "bottomLineTitle": "The Bottom Line",
+      "bottomLineText": "If you are a local car rental at an international airport, you have three paths. Stay independent and miss international bookings. Join a franchise and lose control (and pay heavily for it). Or partner with Revix: get the international brand, the booking platforms, and the broker network, without the franchise cost or the loss of independence. That is the trade."
+    },
+    "difference": {
+      "title": "The Revix Difference",
+      "items": [
+        {
+          "id": "two-brands",
+          "title": "Two brands, one fleet.",
+          "description": "Your local brand stays for existing customers. Revix brand handles international travelers."
+        },
+        {
+          "id": "no-fees",
+          "title": "No upfront fees, no royalties.",
+          "description": "You earn from every international booking."
+        },
+        {
+          "id": "pricing-control",
+          "title": "Full pricing control.",
+          "description": "You set the rates, not us."
+        },
+        {
+          "id": "platforms-included",
+          "title": "20+ booking platforms and broker network included.",
+          "description": "Access to global distribution channels."
+        },
+        {
+          "id": "exit-anytime",
+          "title": "Exit anytime.",
+          "description": "No multi-year contracts. Partnership flexibility."
+        }
+      ],
+      "ctaButton": "Start Your Partnership Journey"
+    },
+    "advantages": {
+      "title": "Revix's Competitive Advantages",
+      "items": [
+        {
+          "id": "dual-brand",
+          "title": "Dual-Brand Model",
+          "description": "Your local brand stays for existing customers. Revix brand handles international travelers. You keep your identity while gaining international reach."
+        },
+        {
+          "id": "operator-control",
+          "title": "Full Operator Control",
+          "description": "You own your fleet, set your prices, and manage your operations. Revix handles distribution and brand. Think of it as adding an international sales channel, not changing how you run your business."
+        },
+        {
+          "id": "zero-entry-cost",
+          "title": "Zero Entry Cost",
+          "description": "No upfront fees, no setup costs, no franchise payments. Start partnering with Revix without financial risk."
+        },
+        {
+          "id": "global-access",
+          "title": "Global Platform Access",
+          "description": "20+ booking platforms and broker network included. Get international visibility without doing it yourself."
+        }
+      ]
+    }
+  },
+  "Booking": {
+    "search": {
+      "title": "Premium Car Rental, Delivered to You",
+      "subtitle": "Transparent rates, verified local fleet operators, and zero hidden fees.",
+      "pickupLocation": "Pick-up location",
+      "dropoffLocation": "Drop-off location",
+      "differentDropoff": "Return car to a different location",
+      "pickupDate": "Pick-up date",
+      "dropoffDate": "Drop-off date",
+      "time": "Time",
+      "driverAge": "Driver's age:",
+      "searchButton": "Search Cars",
+      "easyStepsTitle": "4 Easy Steps to Rent a Car with Revix!",
+      "steps": [
+        {
+          "num": "1",
+          "title": "Select Date",
+          "desc": "Choose your travel dates and pickup location"
+        },
+        {
+          "num": "2",
+          "title": "Select Car",
+          "desc": "Browse verified fleets with transparent pricing"
+        },
+        {
+          "num": "3",
+          "title": "Select Extras",
+          "desc": "Add CDW protection, GPS, or child seats"
+        },
+        {
+          "num": "4",
+          "title": "Enjoy Ride",
+          "desc": "Pick up your keys and hit the open road"
+        }
+      ]
+    },
+    "results": {
+      "title": "Available Rental Vehicles",
+      "showingCars": "Showing vehicles matching your search",
+      "modifySearch": "Modify search",
+      "filterTitle": "Filter Cars",
+      "sortBy": "Sort by",
+      "sortOptions": {
+        "priceLow": "Price: Low to High",
+        "priceHigh": "Price: High to Low",
+        "rating": "Top Rated Supplier"
+      },
+      "selectCar": "Select",
+      "includedTitle": "Included with your rental",
+      "orSimilar": "or similar"
+    },
+    "details": {
+      "title": "Vehicle Details & Protection",
+      "selectedVehicle": "Your Selected Vehicle",
+      "cdwTitle": "Choose Your Protection Package",
+      "extrasTitle": "Optional Extras",
+      "summaryTitle": "Booking Summary",
+      "continueCTA": "Continue to Your Details"
+    },
+    "checkout": {
+      "title": "Driver Details & Confirmation",
+      "driverInfo": "Driver Information",
+      "paymentTitle": "Payment Method",
+      "confirmCTA": "CONFIRM BOOKING"
+    },
+    "checklist": {
+      "title": "Your Checklist",
+      "pickupTimeTitle": "Pick-up time",
+      "pickupTimeDesc": "To receive your keys, you must collect the car at your scheduled pick-up time: {pickupTime}. Vehicles are held briefly, then may be reassigned to another customer in case of late arrival without notice.",
+      "requiredDocumentsTitle": "Required documents",
+      "docId": "A valid ID or Passport (for international visitors)",
+      "docLicense": "Driver’s license (original & valid)",
+      "docCard": "Credit card (must match the main driver’s name for deposit)",
+      "docVoucher": "Revix Purchase Voucher (digital or printed confirmation)",
+      "depositTitle": "Deposit details",
+      "depositDesc": "A refundable security deposit is held on your credit card at the rental counter. The hold is automatically released after returning the vehicle in accordance with rental conditions."
+    },
+    "invoice": {
+      "title": "Trip booking summary and invoice",
+      "totalRentalPrice": "TOTAL RENTAL PRICE",
+      "forDays": "For {days} days",
+      "dailyRate": "Daily Rate",
+      "rentalCost": "Rental Cost",
+      "protectionPlan": "Protection Plan",
+      "protectionIncluded": "Collision Damage Waiver (Included)",
+      "selectedExtras": "Selected Extras",
+      "extrasCount": "+{count} Extras",
+      "grandTotal": "Grand Total",
+      "continueBooking": "CONTINUE TO BOOKING",
+      "confirmBooking": "CONFIRM BOOKING",
+      "confirmingBooking": "Confirming...",
+      "reviewOnly": "Review only — no immediate deposit charged.",
+      "changeVehicle": "Change vehicle",
+      "backToExtras": "Back to extras",
+      "bookingDetails": "Booking details",
+      "confirmedDates": "Confirmed dates",
+      "pickupReturnLocation": "Pick-up & return location",
+      "pickup": "Pick-up:",
+      "return": "Return:",
+      "daysAndAge": "{days} days · Driver: {age} years"
+    },
+    "vehicleCard": {
+      "selectedVehicle": "Your selected vehicle",
+      "orSimilar": "or similar",
+      "seats": "Seats",
+      "doors": "Doors",
+      "ac": "Air conditioning",
+      "instantConfirmation": "Instant confirmation",
+      "freeCancellation": "Free cancellation up to 48h",
+      "includedTitle": "Included with your rental",
+      "selectedExtra": "Selected extra",
+      "quantity": "quantity",
+      "demoNotice": "Conceptual demo image · not actual inventory"
+    },
+    "extrasPage": {
+      "title": "Vehicle details & extras",
+      "subtitle": "Select optional rental protection & extras, and review the pickup checklist",
+      "readyTitle": "Ready to book your car?",
+      "readyDesc": "You can review everything and enter driver details in the final checkout step.",
+      "continueButton": "CONTINUE TO BOOKING",
+      "sectionTitle": "Optional extras",
+      "sectionDesc": "Choose convenient add-ons for your rental journey.",
+      "selected": "Selected",
+      "notSelected": "Not selected",
+      "total": "Total",
+      "remove": "Remove",
+      "add": "Add option"
+    },
+    "checkoutPage": {
+      "title": "Your details",
+      "subtitle": "Enter the main driver's details as shown on official license to confirm booking",
+      "titleField": "TITLE",
+      "fullNameField": "FULL NAME",
+      "fullNamePlaceholder": "Full name as on driving licence...",
+      "phoneField": "PHONE NUMBER",
+      "phonePlaceholder": "Phone number...",
+      "countryField": "COUNTRY",
+      "selectCountry": "Select country...",
+      "emailField": "EMAIL",
+      "passwordField": "PASSWORD",
+      "flightDetails": "Flight details",
+      "optional": "OPTIONAL",
+      "flightNumber": "Flight number",
+      "flightPlaceholder": "EXAMPLE: EK73, UA978, KE17",
+      "rememberMe": "Remember me on this device.",
+      "agreePrefix": "I confirm that I have read, understood, and agree with the",
+      "agreeRental": "Rental Terms",
+      "agreeAnd": "&",
+      "agreeDryyve": "Revix Terms",
+      "promoSubscribe": "Subscribe me to promotional emails.",
+      "confirmButton": "CONFIRM BOOKING",
+      "confirmingButton": "Confirming Booking...",
+      "errFullName": "Please enter your full name as on driving licence.",
+      "errEmail": "Please enter a valid email address.",
+      "errPhone": "Please enter your phone number.",
+      "errAgree": "You must agree with the Rental Terms & Revix Terms.",
+      "successTitle": "Booking Confirmed Successfully!",
+      "successMsg": "Your booking reference is #{ref}. We've sent your official Revix Purchase Voucher to {email}. Please review your pickup checklist before arriving.",
+      "viewVoucher": "View Voucher"
+    },
+    "hero": {
+      "titlePrefix": "Premium ",
+      "titleHighlight": "Car Rental",
+      "titleSuffix": ", Delivered to You.",
+      "subtitlePrefix": "Experience seamless mobility with ",
+      "subtitleHighlight": "Revix",
+      "subtitleSuffix": " across Europe."
+    },
+    "rentalSteps": {
+      "heading": "4 EASY STEPS TO RENT A CAR WITH REVIX!",
+      "step1": {
+        "title": "SELECT DATE",
+        "description": "Pick the date."
+      },
+      "step2": {
+        "title": "LOCATION",
+        "description": "Select the location."
+      },
+      "step3": {
+        "title": "MAKE A BOOKING",
+        "description": "Enter your name and booking details."
+      },
+      "step4": {
+        "title": "ENJOY YOUR RIDE!",
+        "description": "Finalize the booking and enjoy your trip!"
+      }
+    },
+    "exploreFreedom": {
+      "title": "EXPLORE FREEDOM WITH OUR RENTAL CARS!",
+      "description": "Discover practicality, comfort and convenience on every trip. From compact cars to spacious SUVs, we offer a wide selection to suit your needs. Book online effortlessly and leave in complete safety. Your journey begins with us!"
+    },
+    "ourFleet": {
+      "badge": "REVIX EXCLUSIVE FLEET",
+      "heading": "Our Fleet",
+      "subheading": "Curated vehicle categories engineered for exceptional comfort, peace of mind, and effortless mobility across Europe.",
+      "exploreCategory": "Explore Category Fleet",
+      "viewAllFleet": "Browse All Available Vehicles",
+      "seats": "Seats",
+      "suitcases": "Suitcases",
+      "auto": "Automatic",
+      "manual": "Manual / Auto",
+      "vip": "VIP Concierge"
+    },
+    "footer": {
+      "description": "A global car rental franchise network delivering reliable, transparent mobility for leisure and business travelers through trusted local partners. One Brand. Local Expertise. Global Mobility.",
+      "navigationTitle": "Company",
+      "legalTitle": "Legal & Support",
+      "terms": "Terms & Conditions",
+      "privacy": "Privacy Policy",
+      "socialTitle": "Connect With Us",
+      "socialDescription": "Follow us on social media for exclusive discounts, fleet updates, and travel inspiration."
+    },
+    "searchWidget": {
+      "pickupLocation": "Pick-up Location",
+      "locationPlaceholder": "Airport, city or address",
+      "verifiedStations": "Verified Fleet Stations",
+      "available": "available",
+      "searchingStations": "Searching stations…",
+      "noStationsFound": "No matching locations found.",
+      "pickupDate": "Pick-up Date",
+      "returnDate": "Return Date",
+      "time": "Time",
+      "from": "From",
+      "to": "To",
+      "iLiveIn": "I live in:",
+      "residenceCountry": "Residence Country",
+      "driverAgeBetween30And65": "Driver's age between 30-65?",
+      "age": "AGE",
+      "findYourCar": "FIND YOUR CAR"
+    }
+  },
+  "CustomerFooter": {
+    "tagline": "Premium car rental across Europe & the Middle East. Transparent pricing, verified local fleets.",
+    "linksTitle": "Explore",
+    "supportTitle": "Support",
+    "legalTitle": "Legal",
+    "aboutUs": "About Us",
+    "faq": "FAQ",
+    "packages": "Packages",
+    "partnerWithUs": "Partner with Us",
+    "joinTeam": "Join our Team",
+    "contact": "Contact Support",
+    "privacyPolicy": "Privacy Policy",
+    "termsConditions": "Terms & Conditions",
+    "copyright": "© {year} Revix. All rights reserved."
+  },
+  "Admin": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "bookings": "Rentals",
+      "vehicles": "Fleet Vehicles",
+      "addVehicle": "Add New Vehicle",
+      "categories": "Vehicle Categories",
+      "importVehicles": "Bulk Import (Excel)",
+      "specifications": "Specifications",
+      "vehicleImages": "Vehicle Photos",
+      "pricingMargin": "Pricing & Profit Margin",
+      "partners": "Partners & Companies",
+      "partnershipRequests": "Partnership Requests",
+      "customers": "Customers",
+      "promotions": "Promotions & Vouchers",
+      "whatsIncluded": "What's Included",
+      "bookingOptions": "Booking Options",
+      "blog": "Blog & Content",
+      "settings": "Website Settings",
+      "profile": "Administrator Profile",
+      "awards": "Awards & Recognition",
+      "sectionFleet": "Fleet & Operations",
+      "sectionPricing": "Pricing & Offers",
+      "sectionPartners": "Partners & Clients",
+      "sectionContent": "Content & System",
+      "portalBadge": "Admin Portal",
+      "logout": "Logout",
+      "collapse": "Collapse menu",
+      "expand": "Expand menu"
+    },
+    "topbar": {
+      "notifications": "Notifications",
+      "markAllRead": "Mark all as read",
+      "noNotifications": "No unread notifications",
+      "viewAll": "View all",
+      "adminRole": "Super Admin",
+      "searchPlaceholder": "Quick search bookings, vehicles, partners...",
+      "liveStatus": "Operational"
+    },
+    "common": {
+      "search": "Search",
+      "searchPlaceholder": "Search by name, reference, phone...",
+      "filter": "Filter",
+      "all": "All",
+      "status": "Status",
+      "actions": "Actions",
+      "view": "View",
+      "edit": "Edit",
+      "delete": "Delete",
+      "cancel": "Cancel",
+      "save": "Save Changes",
+      "saving": "Saving...",
+      "saved": "Saved successfully",
+      "confirm": "Confirm",
+      "exportCsv": "Export CSV",
+      "clearFilters": "Clear Filters",
+      "addNew": "Add New",
+      "import": "Bulk Import",
+      "back": "Back",
+      "loading": "Loading data...",
+      "noRecords": "No records match your criteria",
+      "noRecordsHint": "Try adjusting your search query or filter selections.",
+      "simulatedNotice": "Illustrative preview — simulation mode active. Changes persist in this session.",
+      "confirmed": "Confirmed",
+      "pending": "Pending",
+      "active": "Active",
+      "inactive": "Inactive",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "suspended": "Suspended",
+      "paid": "Paid",
+      "refunded": "Refunded",
+      "draft": "Draft",
+      "published": "Published",
+      "scheduled": "Scheduled",
+      "expired": "Expired",
+      "yes": "Yes",
+      "no": "No",
+      "currency": "EGP",
+      "perDay": "per day",
+      "perBooking": "per booking",
+      "days": "days",
+      "viewAll": "View all"
+    },
+    "dashboard": {
+      "title": "Operations Dashboard",
+      "description": "Real-time overview of bookings, fleet utilization, partner companies, and platform revenue.",
+      "totalBookings": "Total Bookings",
+      "activeVehicles": "Active Vehicles",
+      "partnerCompanies": "Partner Companies",
+      "registeredCustomers": "Registered Customers",
+      "grossBookingValue": "Current-Period Booking Value",
+      "bookingActivity": "Booking Activity & Trend",
+      "sourceComparison": "Booking Source Distribution",
+      "revixWebsite": "Revix Website Direct",
+      "externalPartner": "External B2B Partner",
+      "statusBreakdown": "Booking Status Distribution",
+      "recentBookings": "Recent Bookings",
+      "recentRequests": "Latest Partnership Requests",
+      "recentActivity": "Platform Activity Log",
+      "approve": "Approve",
+      "reject": "Reject",
+      "viewDetails": "View Details"
+    },
+    "bookings": {
+      "title": "Rentals",
+      "description": "Monitor and manage all customer reservations, filter by owning company or source, and handle cancellations.",
+      "reference": "Reference #",
+      "customer": "Customer",
+      "vehicle": "Vehicle",
+      "owningCompany": "Vehicle Owner (Supplier)",
+      "bookingSource": "Booking Source",
+      "externalPartner": "External Partner",
+      "dates": "Rental Schedule",
+      "duration": "Duration",
+      "amount": "Total Amount",
+      "payment": "Payment",
+      "cancelModalTitle": "Confirm Booking Cancellation",
+      "cancelModalText": "Are you sure you want to cancel booking {ref}? The historical booking record and immutable price snapshot will be preserved.",
+      "cancelReason": "Cancellation reason (optional)",
+      "confirmCancel": "Cancel Booking"
+    },
+    "bookingDetails": {
+      "title": "Booking Details",
+      "backLink": "Back to Bookings",
+      "infoTitle": "Reservation Overview",
+      "customerTitle": "Customer Information",
+      "vehicleTitle": "Vehicle & Fleet Allocation",
+      "ownershipTitle": "Ownership & Distribution Source",
+      "scheduleTitle": "Rental Schedule & Locations",
+      "optionsTitle": "Selected Options & Inclusions",
+      "priceTitle": "Immutable Price Breakdown Snapshot",
+      "companyBase": "Company Base Amount",
+      "revixMarkup": "Revix Platform Markup",
+      "paidExtras": "Paid Booking Extras",
+      "discount": "Promotional Discount",
+      "grandTotal": "Customer Grand Total",
+      "snapshotDisclaimer": "Immutable Price Snapshot — This historical record is locked and will never be affected by future rate adjustments.",
+      "timelineTitle": "Activity & Status History"
+    },
+    "vehicles": {
+      "title": "Vehicles & Fleet Management",
+      "description": "Manage verified vehicles, assign branches, adjust duration-based tiers, and review active availability.",
+      "addVehicle": "Add Vehicle",
+      "importVehicles": "Import Excel",
+      "category": "Category",
+      "company": "Owning Company",
+      "branch": "Branch",
+      "specs": "Specs",
+      "basePrice": "Base Daily Rate",
+      "availability": "Availability",
+      "archiveConfirm": "Archive Vehicle",
+      "archiveConfirmText": "Archiving this vehicle will hide it from future searches. Past booking records will remain unaffected."
+    },
+    "addVehicle": {
+      "title": "Add New Vehicle",
+      "editTitle": "Edit Vehicle Specifications",
+      "description": "Register a new vehicle with ownership allocation, duration price tiers, and included features.",
+      "basicInfo": "1. Basic Information",
+      "make": "Vehicle Make / Manufacturer",
+      "model": "Model Name",
+      "displayName": "Public Display Name",
+      "year": "Model Year",
+      "category": "Category",
+      "descriptionLabel": "Vehicle Description",
+      "specsTitle": "2. Specifications & Capacity",
+      "seats": "Number of Seats",
+      "doors": "Number of Doors",
+      "luggage": "Luggage Capacity (Bags)",
+      "transmission": "Transmission",
+      "fuel": "Fuel Type",
+      "ac": "Air Conditioning Equipped",
+      "ownershipTitle": "3. Ownership & Branch Allocation",
+      "owningCompany": "Vehicle-Owning Company",
+      "selectCompany": "Select owning rental company...",
+      "branch": "Operating Branch (Optional)",
+      "selectBranch": "Select operating branch...",
+      "pricingTitle": "4. Company Base Rental Price Tiers",
+      "pricingExplanation": "Rental company's base rates. Revix markup will be added separately on top.",
+      "inclusionsTitle": "5. Standard Included Features",
+      "imagesTitle": "6. Vehicle Images",
+      "submitAdd": "Create & Save Vehicle",
+      "submitEdit": "Update Vehicle Information",
+      "imageUploadPrompt": "Select local vehicle photos to preview and reorder"
+    },
+    "vehicleImages": {
+      "title": "Vehicle Image Management",
+      "description": "Upload, preview, organize and set primary display photography for fleet vehicles.",
+      "selectVehicle": "Select Vehicle to Manage Photos",
+      "primaryBadge": "Primary Cover Image",
+      "setPrimary": "Set as Primary",
+      "reorder": "Move Order",
+      "deletePhoto": "Delete Image",
+      "uploadBtn": "Upload New Photo"
+    },
+    "vehicleImport": {
+      "title": "Bulk Vehicle Import (Excel / CSV)",
+      "description": "Guided spreadsheet import tool for bulk fleet onboarding with instant row-level validation.",
+      "downloadTemplate": "Download Sample CSV Template",
+      "step1": "1. Upload Spreadsheet File",
+      "step2": "2. Column Mapping & Validation",
+      "step3": "3. Review Validated Records & Confirm",
+      "dropPrompt": "Drag & drop your CSV or Excel file here, or click to browse",
+      "validRows": "Valid Records",
+      "invalidRows": "Errors Detected",
+      "executeImport": "Execute Simulated Bulk Import",
+      "mockFileLoaded": "Sample fleet dataset loaded (24 vehicles detected)"
+    },
+    "profitMargin": {
+      "title": "Pricing & Profit Margin",
+      "description": "Manage rental company base duration tiers and configure Revix's markup duration bands.",
+      "disclaimerNotice": "Revix markup is added on top of the rental company's base price. It is not deducted from the company's payout.",
+      "sectionA": "Section A — Rental Company Base Prices",
+      "sectionB": "Section B — Revix Platform Markup Configuration",
+      "sectionC": "Section C — Live Customer Pricing Preview",
+      "previewDisclaimer": "Illustrative preview — calculation rule pending confirmation",
+      "notConfigured": "Not Configured",
+      "needsConfig": "Needs Configuration",
+      "band1": "1–2 Days (Short Duration)",
+      "band2": "3–7 Days (Standard Duration)",
+      "band3": "8–30 Days (Extended Duration)",
+      "bandOver30": "Over 30 Days (Long-term)",
+      "markupPercent": "Markup %",
+      "editMarkup": "Adjust Markup Band",
+      "bulkAdjustment": "Bulk Adjust Markup"
+    },
+    "partners": {
+      "title": "Partners & Rental Companies",
+      "description": "Oversee verified rental fleet operators and review incoming partnership applications.",
+      "tabCompanies": "Approved Companies",
+      "tabRequests": "Partnership Requests",
+      "contactPerson": "Contact Person",
+      "fleetSize": "Fleet Size",
+      "branchesCount": "Branches",
+      "vehiclesCount": "Vehicles",
+      "submissionDate": "Submission Date",
+      "approveModal": "Approve Partnership Application",
+      "rejectModal": "Reject Partnership Application",
+      "rejectionReason": "Reason for Rejection",
+      "viewCompany": "Manage Company"
+    },
+    "companyDetails": {
+      "title": "Company Profile & Branches",
+      "backLink": "Back to Companies",
+      "overview": "Company Overview",
+      "branchesTitle": "Branch Network",
+      "addBranch": "Add New Branch",
+      "fleetTitle": "Vehicles in Company Fleet",
+      "bookingsTitle": "Recent Fleet Bookings",
+      "branchName": "Branch Name",
+      "branchCity": "City",
+      "branchPhone": "Branch Phone",
+      "branchAddress": "Street Address"
+    },
+    "customers": {
+      "title": "Customers Directory",
+      "description": "Search registered customer accounts, view rental frequency, and inspect driver profile details.",
+      "name": "Customer Name",
+      "email": "Email Address",
+      "phone": "Phone Number",
+      "registered": "Registration Date",
+      "bookingsCount": "Bookings"
+    },
+    "customerDetails": {
+      "title": "Customer Profile",
+      "backLink": "Back to Customers",
+      "contactInfo": "Contact & Identification",
+      "statsTitle": "Booking Statistics",
+      "historyTitle": "Complete Rental History"
+    },
+    "promotions": {
+      "title": "Promotions & Vouchers",
+      "description": "Create and track promotional coupon codes, percentage discounts, and booking usage caps.",
+      "addPromo": "Create Promotion",
+      "code": "Promo Code",
+      "discount": "Discount Value",
+      "validity": "Validity Period",
+      "usage": "Usage / Limit",
+      "minAmount": "Min Booking Amount",
+      "typePercentage": "Percentage (%)",
+      "typeFixed": "Fixed Amount (EGP)"
+    },
+    "whatsIncluded": {
+      "title": "What's Included Catalog",
+      "description": "Standard features and complimentary services bundled into base vehicle rental contracts.",
+      "addFeature": "Add Included Feature",
+      "featureName": "Feature Title",
+      "category": "Classification",
+      "descriptionLabel": "Feature Description"
+    },
+    "bookingOptions": {
+      "title": "Paid Booking Options (Extras)",
+      "description": "Configure optional add-ons available for customer purchase during the checkout funnel.",
+      "addOption": "Create Paid Option",
+      "priceBasis": "Pricing Basis",
+      "applicability": "Applicability Scope",
+      "allVehicles": "All Fleet Vehicles",
+      "selectedVehicles": "Selected Vehicles Only",
+      "selectedCompanies": "Selected Companies Only"
+    },
+    "blog": {
+      "title": "Blog & Content Management",
+      "description": "Publish multilingual travel articles, roadtrip itineraries, and rental guidance.",
+      "addPost": "Write New Article",
+      "postTitle": "Article Title",
+      "category": "Category",
+      "languages": "Languages",
+      "lastUpdated": "Last Updated",
+      "publish": "Publish",
+      "unpublish": "Unpublish"
+    },
+    "settings": {
+      "title": "Website Settings",
+      "description": "Manage general website contact information, social links, and public communication channels.",
+      "tabGeneral": "General Information",
+      "tabAwards": "Awards & Recognition",
+      "siteName": "Public Website Name",
+      "contactEmail": "Public Support Email",
+      "contactPhone": "Customer Service Phone",
+      "emergencyPhone": "24/7 Roadside Assistance Hotline",
+      "addressEn": "Headquarters Address (English)",
+      "addressAr": "Headquarters Address (Arabic)",
+      "socialLinks": "Social Media Channels",
+      "seoDefaults": "Default Search Engine Optimization (SEO)"
+    },
+    "awards": {
+      "title": "Awards & Industry Recognition",
+      "description": "Manage trust badges and verified industry awards displayed across the marketing homepage.",
+      "addAward": "Add New Award",
+      "awardTitle": "Award Title",
+      "organization": "Issuing Organization",
+      "year": "Year Conferred",
+      "order": "Sort Order",
+      "visible": "Visible on Website"
+    }
+  },
+  "ContactPage": {
+    "badge": "Contact Us",
+    "title": "We're Here to Help With All Your Inquiries",
+    "subtitle": "Whether you are looking to rent a vehicle or partner with our global fleet network, our team is always delighted to assist you.",
+    "directChannelsTitle": "Direct Contact Channels",
+    "directChannelsSubtitle": "Choose the most convenient way to connect with our team anytime.",
+    "emailCard": {
+      "title": "Official Inquiries & Management Email",
+      "description": "Reach out to our official info email and our team will get back to you promptly:",
+      "action": "Send an Email",
+      "copyTooltip": "Email copied to clipboard"
+    },
+    "phoneCard": {
+      "title": "Customer Service & Direct Hotline",
+      "description": "Our customer support representatives are available to take your calls:",
+      "action": "Call Now"
+    },
+    "whatsappCard": {
+      "title": "Instant WhatsApp Chat",
+      "description": "Message us on WhatsApp for rapid assistance and immediate answers:",
+      "action": "Chat on WhatsApp"
+    },
+    "hoursCard": {
+      "title": "Operating Hours & Support",
+      "description": "Customer service and 24/7 roadside assistance are available around the clock."
+    },
+    "socialTitle": "Follow Us on Social Media",
+    "socialSubtitle": "Stay tuned with our latest fleet additions, car rental deals, and news:",
+    "form": {
+      "title": "Send Us a Direct Message",
+      "subtitle": "Fill out the form below and our dedicated team will review your message details and follow up promptly.",
+      "fields": {
+        "name": {
+          "label": "Full Name",
+          "placeholder": "e.g. John Doe",
+          "errorRequired": "Please enter your full name."
+        },
+        "email": {
+          "label": "Email Address",
+          "placeholder": "name@example.com",
+          "errorRequired": "Please enter your email address.",
+          "errorInvalid": "Please enter a valid email address."
+        },
+        "phoneCode": {
+          "label": "Country Dial Code",
+          "searchPlaceholder": "Search country or dial code..."
+        },
+        "phone": {
+          "label": "Phone / Mobile Number",
+          "placeholder": "5X XXX XXXX",
+          "errorRequired": "Please enter your phone number."
+        },
+        "subject": {
+          "label": "Subject / Inquiry Topic",
+          "placeholder": "Select a subject...",
+          "errorRequired": "Please select an inquiry topic.",
+          "options": {
+            "general": "General Inquiry",
+            "booking": "Car Rental & Booking Assistance",
+            "partnership": "Fleet & Supplier Partnership",
+            "support": "Customer Support & Roadside Help",
+            "feedback": "Feedback or Suggestions"
+          }
+        },
+        "message": {
+          "label": "Message Details",
+          "placeholder": "Type your message or inquiry here...",
+          "errorRequired": "Please enter your message.",
+          "errorMinLength": "Message must be at least 10 characters long."
+        }
+      },
+      "submitButton": "Send Message Now",
+      "submittingButton": "Sending message to info...",
+      "successTitle": "Message Sent Successfully!",
+      "successMessage": "Thank you for contacting us. Your message details have been delivered to info@revixmobility.com and our team will get back to you shortly.",
+      "sendAnother": "Send another message",
+      "errorTitle": "Message Delivery Failed",
+      "errorMessage": "An unexpected error occurred while sending your message. Please try again or reach out to us directly via email."
+    }
+  },
+  "FAQPage": {
+    "meta": {
+      "title": "Frequently Asked Questions — Revix",
+      "description": "Find answers to common questions about booking a car with Revix, rental policies, vehicle categories, and insurance terms."
+    },
+    "badge": "Help & Support",
+    "title": "Frequently Asked Questions",
+    "subtitle": "Everything you need to know about booking, rental terms, vehicle categories, and policies with Revix.",
+    "searchPlaceholder": "Search questions or keywords...",
+    "clearSearch": "Clear search",
+    "allCategories": "All Categories",
+    "questionsCount": "{count} questions",
+    "noResultsTitle": "No questions match your search",
+    "noResultsDesc": "Try searching with different keywords or select a category above.",
+    "resetSearch": "Reset search & filters",
+    "expandAll": "Expand All",
+    "collapseAll": "Collapse All",
+    "categories": {
+      "all": "All",
+      "general": "General",
+      "booking": "Booking",
+      "rental": "Rental"
+    },
+    "stillHaveQuestions": "Still have questions?",
+    "stillHaveQuestionsDesc": "Our support team is available 24/7 to assist with bookings, modifications, or inquiries.",
+    "contactSupport": "Contact Support",
+    "officialEmail": "Official Inquiries"
+  }
+}

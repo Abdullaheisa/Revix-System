@@ -638,6 +638,18 @@ export const WORKSPACE_NAVIGATION_SECTIONS: readonly WorkspaceSectionConfig[] =
               keyCode: "t",
               isReady: true,
             },
+            {
+              id: "website",
+              titleEn: "Booking Website",
+              titleAr: "الموقع الإلكتروني للحجز",
+              descEn:
+                "Enable and customize your white-label customer booking website synced with your brand and live fleet.",
+              descAr:
+                "تفعيل وتخصيص موقع الحجز الإلكتروني الخاص بشركتك والمرتبط تلقائياً بالهوية والأسطول.",
+              shortcut: "G W",
+              keyCode: "w",
+              isReady: true,
+            },
           ],
         },
         {
