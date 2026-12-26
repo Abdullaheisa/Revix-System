@@ -390,22 +390,29 @@ export class PartnerOfferService {
       });
     };
 
-    const ownBranches = await this.store.listBranchesByCompanyId(parentCompany.id);
+    const [ownBranches, links] = await Promise.all([
+      this.store.listBranchesByCompanyId(parentCompany.id),
+      includeNetwork ? this.store.listNetworkLinksForMain(parentCompany.id) : Promise.resolve([]),
+    ]);
     for (const b of ownBranches) {
       if (!b.isActive) continue;
       addBranch(b, parentCompany.id, parentCompany.name, parentCompany.countryCode, parentCompany.baseCurrency);
     }
 
-    if (includeNetwork) {
-      const links = await this.store.listNetworkLinksForMain(parentCompany.id);
-      for (const link of links) {
-        if (link.status !== "active") continue;
-        const localCompany = await this.store.findCompanyById(link.localCompanyId);
+    if (includeNetwork && links.length > 0) {
+      const activeLinks = links.filter((l) => l.status === "active");
+      const linkResults = await Promise.all(
+        activeLinks.map(async (link) => {
+          const [localCompany, localBranches, permitted] = await Promise.all([
+            this.store.findCompanyById(link.localCompanyId),
+            this.store.listBranchesByCompanyId(link.localCompanyId),
+            this.store.listNetworkPermittedBranches(link.id),
+          ]);
+          return { localCompany, localBranches, permitted };
+        }),
+      );
+      for (const { localCompany, localBranches, permitted } of linkResults) {
         if (!localCompany) continue;
-        const [localBranches, permitted] = await Promise.all([
-          this.store.listBranchesByCompanyId(localCompany.id),
-          this.store.listNetworkPermittedBranches(link.id),
-        ]);
         const permittedIds = new Set(permitted.map((p) => p.branchId));
         for (const b of localBranches) {
           if (!b.isActive) continue;
@@ -633,16 +640,22 @@ export class PartnerOfferService {
     branchId: string,
     pickupDate: string,
     returnDate: string,
+    prefetched?: {
+      contracts: Awaited<ReturnType<AuthDataStore["listRentalContracts"]>>;
+      reservations: Awaited<ReturnType<AuthDataStore["listReservations"]>>;
+    },
   ): Promise<number> {
     const branchVehicles = offer.vehicles.filter(
       (v) => v.branchId === branchId && v.status === "available",
     );
     if (branchVehicles.length === 0) return 0;
 
-    const [contracts, reservations] = await Promise.all([
-      this.store.listRentalContracts(offer.ownerCompanyId),
-      this.store.listReservations(offer.ownerCompanyId),
-    ]);
+    const [contracts, reservations] = prefetched
+      ? [prefetched.contracts, prefetched.reservations]
+      : await Promise.all([
+          this.store.listRentalContracts(offer.ownerCompanyId),
+          this.store.listReservations(offer.ownerCompanyId),
+        ]);
 
     const busyVehicleIds = new Set(
       contracts
@@ -714,18 +727,39 @@ export class PartnerOfferService {
       candidates = candidates.filter((o) => o.specifications.transmission === t);
     }
 
+    // Prefetch contracts & reservations ONCE per unique ownerCompanyId (eliminates N+1 queries)
+    const uniqueOwnerIds = Array.from(new Set(candidates.map((o) => o.ownerCompanyId)));
+    const prefetchedByOwner = new Map<
+      string,
+      {
+        contracts: Awaited<ReturnType<AuthDataStore["listRentalContracts"]>>;
+        reservations: Awaited<ReturnType<AuthDataStore["listReservations"]>>;
+      }
+    >();
+    await Promise.all(
+      uniqueOwnerIds.map(async (ownerId) => {
+        const [contracts, reservations] = await Promise.all([
+          this.store.listRentalContracts(ownerId),
+          this.store.listReservations(ownerId),
+        ]);
+        prefetchedByOwner.set(ownerId, { contracts, reservations });
+      }),
+    );
+
     const availableItems = [];
     for (const offer of candidates) {
       const matchingRefs = pickupLoc._branchRefs.filter(
         (ref) => ref.ownerCompanyId === offer.ownerCompanyId && offer.branchIds.has(ref.branchId),
       );
       let avail = 0;
+      const prefetched = prefetchedByOwner.get(offer.ownerCompanyId);
       for (const ref of matchingRefs) {
         avail += await this.countAvailableUnitsForOffer(
           offer,
           ref.branchId,
           params.pickup_date,
           params.return_date,
+          prefetched,
         );
       }
       if (avail <= 0) continue;

@@ -24,7 +24,7 @@ async function fetchSiteConfig(siteSlug: string): Promise<StorefrontBrandConfig 
   try {
     const res = await fetch(
       `${API_ORIGIN}/api/v1/storefront/${encodeURIComponent(siteSlug)}/config`,
-      { cache: "no-store" },
+      { next: { revalidate: 15 } },
     );
     if (!res.ok) return null;
     const json = (await res.json()) as { ok?: boolean; data?: StorefrontBrandConfig };

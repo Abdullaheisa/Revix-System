@@ -119,6 +119,27 @@ function sendError(res: Response, err: unknown) {
   res.status(500).json({ ok: false, error: { code: "INTERNAL_SERVER_ERROR", message: "Temporary server error." } });
 }
 
+class ShortTtlCache<T> {
+  private map = new Map<string, { value: T; expiresAt: number }>();
+  private readonly ttlMs: number;
+  constructor(ttlMs: number) {
+    this.ttlMs = ttlMs;
+  }
+  get(key: string): T | undefined {
+    const hit = this.map.get(key);
+    if (!hit) return undefined;
+    if (Date.now() > hit.expiresAt) {
+      this.map.delete(key);
+      return undefined;
+    }
+    return hit.value;
+  }
+  set(key: string, value: T): void {
+    if (this.map.size > 500) this.map.clear();
+    this.map.set(key, { value, expiresAt: Date.now() + this.ttlMs });
+  }
+}
+
 export function createStorefrontRouter(options: {
   store: AuthDataStore;
   env: BackendEnvConfig;
@@ -127,6 +148,9 @@ export function createStorefrontRouter(options: {
   const { store, env, emailAdapter } = options;
   const router = Router();
   const offerService = new PartnerOfferService(store, emailAdapter);
+  const websiteCache = new ShortTtlCache<{ website: CompanyWebsiteRecord; company: CompanyRecord }>(15_000);
+  const locationsCache = new ShortTtlCache<unknown[]>(30_000);
+  const offersCache = new ShortTtlCache<unknown>(20_000);
 
   const loadWebsite = async (req: StorefrontRequest, res: Response, next: NextFunction) => {
     try {
@@ -135,24 +159,32 @@ export function createStorefrontRouter(options: {
         res.status(404).json({ ok: false, error: { code: "WEBSITE_NOT_FOUND", message: "Website not found." } });
         return;
       }
-      const website = await store.findEnabledWebsiteBySlug(slug);
-      if (!website) {
-        res.status(404).json({ ok: false, error: { code: "WEBSITE_NOT_FOUND", message: "Website not found or disabled." } });
-        return;
+      const cached = websiteCache.get(slug);
+      if (cached) {
+        req.website = cached.website;
+        req.company = cached.company;
+      } else {
+        const website = await store.findEnabledWebsiteBySlug(slug);
+        if (!website) {
+          res.status(404).json({ ok: false, error: { code: "WEBSITE_NOT_FOUND", message: "Website not found or disabled." } });
+          return;
+        }
+        const company = await store.findCompanyById(website.companyId);
+        if (!company || company.operatingMode === "local_partner") {
+          res.status(404).json({ ok: false, error: { code: "WEBSITE_NOT_FOUND", message: "Website not found." } });
+          return;
+        }
+        websiteCache.set(slug, { website, company });
+        req.website = website;
+        req.company = company;
       }
-      const company = await store.findCompanyById(website.companyId);
-      if (!company || company.operatingMode === "local_partner") {
-        res.status(404).json({ ok: false, error: { code: "WEBSITE_NOT_FOUND", message: "Website not found." } });
-        return;
-      }
-      req.website = website;
-      req.company = company;
 
-      const rawToken = req.cookies?.[makeCookieName(website.siteSlug)] as string | undefined;
+      const activeWebsite = req.website!;
+      const rawToken = req.cookies?.[makeCookieName(activeWebsite.siteSlug)] as string | undefined;
       if (rawToken) {
         const session = await store.findActiveStorefrontCustomerSessionByTokenHash(hashSessionToken(rawToken), new Date());
-        if (session && session.websiteId === website.id) {
-          const customer = await store.findStorefrontCustomerById(website.id, session.customerId);
+        if (session && session.websiteId === activeWebsite.id) {
+          const customer = await store.findStorefrontCustomerById(activeWebsite.id, session.customerId);
           req.storefrontCustomer = customer && customer.status === "active" ? customer : null;
         }
       }
@@ -225,22 +257,27 @@ export function createStorefrontRouter(options: {
   // Locations (strictly company-scoped)
   router.get("/:siteSlug/locations", loadWebsite, async (req: StorefrontRequest, res) => {
     try {
+      const cacheKey = `${req.website!.id}:${req.website!.includeLocalPartners ? "1" : "0"}`;
+      const hit = locationsCache.get(cacheKey);
+      if (hit) {
+        res.status(200).json({ ok: true, data: hit });
+        return;
+      }
       const locations = await offerService.getLocations(req.company!, getScopeOptions(req));
-      res.status(200).json({
-        ok: true,
-        data: locations.map((loc) => ({
-          id: loc.id,
-          code: loc.code,
-          name: loc.name,
-          nameAr: loc.nameAr,
-          city: loc.city,
-          country: loc.country,
-          currency: loc.currency,
-          type: loc.type,
-          category: loc.category,
-          companyName: loc.companyName,
-        })),
-      });
+      const payload = locations.map((loc) => ({
+        id: loc.id,
+        code: loc.code,
+        name: loc.name,
+        nameAr: loc.nameAr,
+        city: loc.city,
+        country: loc.country,
+        currency: loc.currency,
+        type: loc.type,
+        category: loc.category,
+        companyName: loc.companyName,
+      }));
+      locationsCache.set(cacheKey, payload);
+      res.status(200).json({ ok: true, data: payload });
     } catch (err) {
       sendError(res, err);
     }
@@ -307,6 +344,25 @@ export function createStorefrontRouter(options: {
   router.get("/:siteSlug/offers", loadWebsite, async (req: StorefrontRequest, res) => {
     try {
       const website = req.website!;
+      const offersCacheKey = JSON.stringify({
+        wid: website.id,
+        p: String(req.query.pickup_location || "").toUpperCase(),
+        r: String(req.query.return_location || "").toUpperCase(),
+        pd: String(req.query.pickup_date || ""),
+        rd: String(req.query.return_date || ""),
+        pt: String(req.query.pickup_time || ""),
+        rt: String(req.query.return_time || ""),
+        age: Number(req.query.driver_age || 25),
+        page: req.query.page ? Number(req.query.page) : 1,
+        limit: req.query.limit ? Math.min(50, Number(req.query.limit)) : 24,
+        cat: String(req.query.category || ""),
+        tr: String(req.query.transmission || ""),
+      });
+      const cachedOffers = offersCache.get(offersCacheKey);
+      if (cachedOffers) {
+        res.status(200).json({ ok: true, data: cachedOffers });
+        return;
+      }
       const [result, extras] = await Promise.all([
         offerService.searchAvailability(
           req.company!,
@@ -371,7 +427,9 @@ export function createStorefrontRouter(options: {
         };
       });
 
-      res.status(200).json({ ok: true, data: { ...result, data } });
+      const responsePayload = { ...result, data };
+      offersCache.set(offersCacheKey, responsePayload);
+      res.status(200).json({ ok: true, data: responsePayload });
     } catch (err) {
       sendError(res, err);
     }
