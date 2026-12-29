@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
+import { SYSTEM_ENABLED } from "../../system-switch.ts";
 import { createCorsPolicy } from "./security/corsPolicy.ts";
 import type { BackendEnvConfig } from "./config/env.ts";
 import type { AuthDataStore } from "./db/store.ts";
@@ -49,22 +50,6 @@ export function createApp(options: {
       crossOriginOpenerPolicy: false,
     }),
   );
-  app.use(cookieParser());
-  app.use(express.json({ limit: "10mb" }));
-  app.use(
-    "/uploads",
-    express.static(env.uploadsDir, {
-      maxAge: "7d",
-      immutable: true,
-    }),
-  );
-  const legacyUploadsDir = path.resolve(process.cwd(), "uploads");
-  if (legacyUploadsDir !== env.uploadsDir) {
-    app.use(
-      "/uploads",
-      express.static(legacyUploadsDir, { maxAge: "7d", immutable: true }),
-    );
-  }
 
   const authService = new AuthService({
     store,
@@ -89,8 +74,41 @@ export function createApp(options: {
       ok: true,
       service: "revix-system-backend",
       phase: 5,
+      systemEnabled: SYSTEM_ENABLED,
+      status: SYSTEM_ENABLED ? "active" : "paused",
     });
   });
+
+  if (!SYSTEM_ENABLED && env.nodeEnv !== "test") {
+    app.use((_req, res) => {
+      res.status(503).json({
+        ok: false,
+        error: {
+          code: "SYSTEM_DISABLED",
+          message: "The system is temporarily paused.",
+        },
+      });
+    });
+
+    return { app, authService, workspaceService, teamService, networkService, fleetService };
+  }
+
+  app.use(cookieParser());
+  app.use(express.json({ limit: "10mb" }));
+  app.use(
+    "/uploads",
+    express.static(env.uploadsDir, {
+      maxAge: "7d",
+      immutable: true,
+    }),
+  );
+  const legacyUploadsDir = path.resolve(process.cwd(), "uploads");
+  if (legacyUploadsDir !== env.uploadsDir) {
+    app.use(
+      "/uploads",
+      express.static(legacyUploadsDir, { maxAge: "7d", immutable: true }),
+    );
+  }
 
   app.use(
     "/api/v1/auth",

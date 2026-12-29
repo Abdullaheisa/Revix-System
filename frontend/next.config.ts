@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   // React Compiler and Cache Components are intentionally kept disabled.
   devIndicators: false,
   poweredByHeader: false,
+  experimental: {
+    externalDir: true,
+  },
   serverExternalPackages: ["exceljs", "unzipper"],
   images: {
     remotePatterns: [

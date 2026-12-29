@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SYSTEM_ENABLED } from "../../system-switch.ts";
 import { createApp } from "./app.ts";
 import { loadEnvConfig } from "./config/env.ts";
 import { InMemoryAuthDataStore } from "./db/memoryStore.ts";
@@ -23,7 +24,12 @@ async function startServer(): Promise<void> {
   const env = loadEnvConfig();
   let store: AuthDataStore;
 
-  if (env.databaseUrl) {
+  if (!SYSTEM_ENABLED) {
+    store = new InMemoryAuthDataStore();
+    console.warn(
+      "[Revix Backend] SYSTEM_ENABLED is false — database connection skipped and all API endpoints are paused.",
+    );
+  } else if (env.databaseUrl) {
     const pool = createPgPool(env.databaseUrl);
     await runMigrations(pool);
     store = new PostgresAuthDataStore(pool);

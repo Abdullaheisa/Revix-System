@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { SYSTEM_ENABLED } from "../../../system-switch.ts";
 import { loadEnvConfig } from "../config/env.ts";
 import { createPgPool } from "./pool.ts";
 
@@ -63,6 +64,11 @@ export async function runMigrations(pool: pg.Pool): Promise<string[]> {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!SYSTEM_ENABLED) {
+    console.warn("[Revix Backend] SYSTEM_ENABLED is false — skipping database migrations.");
+    process.exit(0);
+  }
+
   const env = loadEnvConfig();
   if (!env.databaseUrl) {
     console.error("DATABASE_URL is required to run PostgreSQL migrations.");
