@@ -1,1 +1,1 @@
-export const SYSTEM_ENABLED = false; // true = تشغيل المشروع بالكامل | false = إيقاف المشروع ومنع أي اتصال أو تخزين على قاعدة البيانات
+export const SYSTEM_ENABLED = false; // true = تشغيل الباك إند وقاعدة البيانات | false = إيقاف الباك إند وقاعدة البيانات فقط (الفرونت يفضل شغال عادي)
