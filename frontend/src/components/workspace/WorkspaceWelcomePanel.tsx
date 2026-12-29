@@ -51,16 +51,16 @@ export function WorkspaceWelcomePanel({
           src="/images/welcome-hero-car.jpg"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-35"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-55"
         />
         <div
           className="pointer-events-none absolute inset-0"
           style={{
-            background: `linear-gradient(135deg, ${palette.darker}ee 0%, ${palette.dark}cc 55%, ${palette.base}aa 100%)`,
+            background: `linear-gradient(to top, ${palette.darker}b8 0%, ${palette.dark}75 55%, ${palette.base}52 100%)`,
           }}
         />
 
-        <div className="relative z-10 max-w-xl space-y-1">
+        <div className="relative z-10 max-w-xl space-y-1 drop-shadow-xs">
           <p
             className="text-[11px] font-medium tracking-wide"
             style={{ color: palette.tint }}
@@ -73,7 +73,7 @@ export function WorkspaceWelcomePanel({
               ? `مرحباً بك في Revix، ${user.fullName}`
               : `Welcome to Revix, ${user.fullName}`}
           </h1>
-          <p className="text-xs text-white/85">
+          <p className="text-xs text-white/90">
             {isRtl
               ? "اختر الإدارة للانتقال إلى الأدوات والصفحات المخصصة لها."
               : "Choose a department below to open its dedicated workspace."}

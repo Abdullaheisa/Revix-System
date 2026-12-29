@@ -88,25 +88,20 @@ export function buildBrandOverrideCss(scopeClass: string, rawHex?: string | null
       --color-teal-600: ${p.base};
       --color-teal-700: ${p.dark};
     }
+    ${s} .bg-\\[\\#edf4ef\\],
+    ${s} .bg-\\[\\#ECFDF5\\],
+    ${s} .bg-\\[\\#D1FAE5\\] { background-color: ${p.tint} !important; }
     ${s} .bg-\\[\\#14532D\\],
     ${s} .bg-\\[\\#166534\\],
     ${s} .bg-\\[\\#15803d\\],
     ${s} .bg-\\[\\#059669\\],
     ${s} .bg-\\[\\#10B981\\],
     ${s} .bg-\\[\\#00D26A\\],
-    ${s} .bg-revix-primary,
-    ${s} .group:hover .group-hover\\:bg-\\[\\#14532D\\],
-    ${s} .group:hover .group-hover\\:bg-revix-primary { background-color: ${p.base} !important; }
+    ${s} .group:hover .group-hover\\:bg-\\[\\#14532D\\] { background-color: ${p.base} !important; }
     ${s} .hover\\:bg-\\[\\#0f3d20\\]:hover,
     ${s} .hover\\:bg-\\[\\#14532D\\]:hover,
     ${s} .hover\\:bg-\\[\\#166534\\]:hover,
-    ${s} .hover\\:bg-\\[\\#0D3B1F\\]:hover,
-    ${s} .hover\\:bg-revix-primary:hover { background-color: ${p.dark} !important; }
-    ${s} .bg-\\[\\#edf4ef\\],
-    ${s} .bg-\\[\\#ECFDF5\\],
-    ${s} .bg-\\[\\#D1FAE5\\],
-    ${s} .bg-revix-tint,
-    ${s} .hover\\:bg-revix-tint:hover { background-color: ${p.tint} !important; }
+    ${s} .hover\\:bg-\\[\\#0D3B1F\\]:hover { background-color: ${p.dark} !important; }
     ${s} .text-\\[\\#14532D\\],
     ${s} .text-\\[\\#166534\\],
     ${s} .text-\\[\\#15803d\\],
@@ -114,15 +109,14 @@ export function buildBrandOverrideCss(scopeClass: string, rawHex?: string | null
     ${s} .text-\\[\\#047857\\],
     ${s} .text-\\[\\#065F46\\],
     ${s} .text-\\[\\#0D3B1F\\],
-    ${s} .text-revix-primary,
     ${s} .hover\\:text-\\[\\#14532D\\]:hover,
-    ${s} .hover\\:text-revix-primary:hover,
-    ${s} .group:hover .group-hover\\:text-\\[\\#14532D\\],
-    ${s} .group:hover .group-hover\\:text-revix-primary { color: ${p.base} !important; }
+    ${s} .group:hover .group-hover\\:text-\\[\\#14532D\\] { color: ${p.base} !important; }
     ${s} .text-\\[\\#00D26A\\],
     ${s} .text-\\[\\#10B981\\],
     ${s} .text-\\[\\#34D399\\],
     ${s} .group:hover .group-hover\\:text-\\[\\#00D26A\\] { color: ${p.bright} !important; }
+    ${s} .hover\\:text-white:hover,
+    ${s} .group:hover .group-hover\\:text-white { color: #ffffff !important; }
     ${s} .via-\\[\\#00D26A\\] { --tw-gradient-via: ${p.bright} !important; }
     ${s} .from-\\[\\#14532D\\] { --tw-gradient-from: ${p.base} !important; }
     ${s} .to-\\[\\#14532D\\] { --tw-gradient-to: ${p.base} !important; }
@@ -130,12 +124,9 @@ export function buildBrandOverrideCss(scopeClass: string, rawHex?: string | null
     ${s} .border-\\[\\#166534\\],
     ${s} .border-\\[\\#059669\\],
     ${s} .border-\\[\\#0D3B1F\\],
-    ${s} .border-revix-primary,
     ${s} .hover\\:border-\\[\\#14532D\\]:hover,
-    ${s} .hover\\:border-revix-primary:hover,
     ${s} .group:hover .group-hover\\:border-\\[\\#14532D\\] { border-color: ${p.base} !important; }
-    ${s} .focus-visible\\:outline-\\[\\#14532D\\]:focus-visible,
-    ${s} .focus-visible\\:outline-revix-primary:focus-visible { outline-color: ${p.base} !important; }
+    ${s} .focus-visible\\:outline-\\[\\#14532D\\]:focus-visible { outline-color: ${p.base} !important; }
     ${s} input[type="checkbox"] { accent-color: ${p.base}; }
     `
         : ""
