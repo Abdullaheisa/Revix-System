@@ -3,7 +3,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
-import { SYSTEM_ENABLED } from "../../system-switch.ts";
+import { SYSTEM_ENABLED } from "./system-switch.ts";
 import { createCorsPolicy } from "./security/corsPolicy.ts";
 import type { BackendEnvConfig } from "./config/env.ts";
 import type { AuthDataStore } from "./db/store.ts";

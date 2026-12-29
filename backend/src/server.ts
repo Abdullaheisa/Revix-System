@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { SYSTEM_ENABLED } from "../../system-switch.ts";
+import { SYSTEM_ENABLED } from "./system-switch.ts";
 import { createApp } from "./app.ts";
 import { loadEnvConfig } from "./config/env.ts";
 import { InMemoryAuthDataStore } from "./db/memoryStore.ts";

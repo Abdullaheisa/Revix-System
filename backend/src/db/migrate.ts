@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { SYSTEM_ENABLED } from "../../../system-switch.ts";
+import { SYSTEM_ENABLED } from "../system-switch.ts";
 import { loadEnvConfig } from "../config/env.ts";
 import { createPgPool } from "./pool.ts";
 
